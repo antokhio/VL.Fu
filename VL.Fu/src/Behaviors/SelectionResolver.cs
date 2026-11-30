@@ -6,13 +6,19 @@ using VL.Lib.Reactive;
 namespace VL.Fu.Behaviors
 {
     /// <summary>
-    /// One item that answered a <see cref="SelectionAction.CollectItems"/> query: its node, its channel, whether it was selected
-    /// and its bounds in the provider's space, if it has any.
+    /// One item that answered a <see cref="SelectionAction.CollectItems"/> query: its node, its channel, whether it was selected,
+    /// its bounds in the provider's space, if it has any, and its kind.
     /// </summary>
     /// <remarks>
     /// <see cref="Parent"/> is the index of the nearest offered item above it, or -1, set by <see cref="SelectionResolver.Link"/>.
     /// </remarks>
-    internal sealed record SelectionItem(object Node, IChannel<bool>? IsSelected, bool Selected, RectangleF? Bounds)
+    internal sealed record SelectionItem(
+        object Node,
+        IChannel<bool>? IsSelected,
+        bool Selected,
+        RectangleF? Bounds,
+        object? Kind = null
+    )
     {
         public int Parent { get; set; } = -1;
     }
@@ -27,9 +33,13 @@ namespace VL.Fu.Behaviors
     }
 
     /// <summary>
-    /// The rules of the selection (task 10b): which items a request deselects and selects, given what its provider's items offered.
-    /// Only changes are listed, so an item that keeps its state gets no write.
+    /// The rules of the selection (tasks 10b and 10c): which items a request deselects and selects, given what its provider's
+    /// items offered. Only changes are listed, so an item that keeps its state gets no write.
     /// </summary>
+    /// <remarks>
+    /// A selection holds one kind. Two kinds match when either is null or they are equal. Shift and Ctrl don't select an item
+    /// that doesn't match the current kind, see <see cref="CurrentKind"/>; a plain click or marquee replaces it.
+    /// </remarks>
     internal static class SelectionResolver
     {
         /// <summary>
@@ -67,17 +77,19 @@ namespace VL.Fu.Behaviors
             IReadOnlyList<SelectionItem> items
         )
         {
+            var kind = CurrentKind(items);
             var deselect = new List<int>();
             var select = new List<int>();
             for (var i = 0; i < items.Count; i++)
             {
                 var item = items[i];
+                var allowed = item.Selected || Matches(item.Kind, kind);
                 bool? next = action switch
                 {
                     SelectionAction.Clear => false,
                     SelectionAction.Replace => IsTarget(item, target),
-                    SelectionAction.Add when IsTarget(item, target) => true,
-                    SelectionAction.Toggle when IsTarget(item, target) => !item.Selected,
+                    SelectionAction.Add when IsTarget(item, target) && allowed => true,
+                    SelectionAction.Toggle when IsTarget(item, target) && allowed => !item.Selected,
                     _ => null,
                 };
 
@@ -86,31 +98,31 @@ namespace VL.Fu.Behaviors
             }
 
             if (action == SelectionAction.Marquee)
-                ResolveMarquee(modifiers, Outermost(Covered(area, items), items), items, deselect, select);
+                ResolveMarquee(modifiers, Marqueed(modifiers, kind, area, items), items, deselect, select);
 
             return deselect.Count == 0 && select.Count == 0 ? SelectionWrites.None : new SelectionWrites(deselect, select);
         }
 
         /// <summary>
-        /// Replace selects exactly <paramref name="outermost"/>; Shift selects them, Ctrl flips them, and neither touches the others.
+        /// Replace selects exactly <paramref name="marqueed"/>; Shift selects them, Ctrl flips them, and neither touches the others.
         /// </summary>
         private static void ResolveMarquee(
             Keys modifiers,
-            bool[] outermost,
+            bool[] marqueed,
             IReadOnlyList<SelectionItem> items,
             List<int> deselect,
             List<int> select
         )
         {
-            var toggle = (modifiers & Keys.Control) == Keys.Control;
-            var add = (modifiers & Keys.Shift) == Keys.Shift;
+            var toggle = Has(modifiers, Keys.Control);
+            var add = Has(modifiers, Keys.Shift);
             for (var i = 0; i < items.Count; i++)
             {
                 var selected = items[i].Selected;
                 bool? next =
-                    toggle ? (outermost[i] ? !selected : null)
-                    : add ? (outermost[i] ? true : null)
-                    : outermost[i];
+                    toggle ? (marqueed[i] ? !selected : null)
+                    : add ? (marqueed[i] ? true : null)
+                    : marqueed[i];
 
                 if (next is { } value && value != selected)
                     (value ? select : deselect).Add(i);
@@ -154,6 +166,92 @@ namespace VL.Fu.Behaviors
             return outermost;
         }
 
+        /// <summary>
+        /// The items a marquee over <paramref name="area"/> acts on (task 10c §5). The outermost covered items that match
+        /// <paramref name="currentKind"/>, if there are any. Otherwise the outermost covered items that match the kind of the
+        /// shallowest of them, see <see cref="ShallowestKind"/>; but with Shift or Ctrl and a current kind, none.
+        /// </summary>
+        public static bool[] Marqueed(Keys modifiers, object? currentKind, RectangleF area, IReadOnlyList<SelectionItem> items)
+        {
+            var covered = Covered(area, items);
+            if (currentKind is not null)
+            {
+                var ofKind = OfKind(covered, currentKind, items);
+                if (Array.IndexOf(ofKind, true) >= 0)
+                    return Outermost(ofKind, items);
+
+                if (Has(modifiers, Keys.Shift) || Has(modifiers, Keys.Control))
+                    return new bool[items.Count];
+            }
+
+            var outermost = Outermost(covered, items);
+            return ShallowestKind(outermost, items) is { } kind ? OfKind(outermost, kind, items) : outermost;
+        }
+
+        /// <summary>
+        /// The kind of the selection: the kind of the front-most selected item that has one, or null when no selected item has one.
+        /// With mixed kinds, which only the patch can select, the front-most decides.
+        /// </summary>
+        public static object? CurrentKind(IReadOnlyList<SelectionItem> items)
+        {
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (items[i] is { Selected: true, Kind: { } kind })
+                    return kind;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// The kind of the item of <paramref name="set"/> with the fewest offered items above it, the front-most among equals.
+        /// Items without a kind are skipped, so null only when none of the set has a kind.
+        /// </summary>
+        public static object? ShallowestKind(bool[] set, IReadOnlyList<SelectionItem> items)
+        {
+            object? kind = null;
+            var shallowest = int.MaxValue;
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (!set[i] || items[i].Kind is null)
+                    continue;
+
+                var depth = Depth(i, items);
+                if (depth < shallowest)
+                {
+                    shallowest = depth;
+                    kind = items[i].Kind;
+                }
+            }
+
+            return kind;
+        }
+
+        /// <summary>
+        /// Whether two kinds match: either is null, or they are equal.
+        /// </summary>
+        public static bool Matches(object? a, object? b) => a is null || b is null || a.Equals(b);
+
+        private static bool[] OfKind(bool[] set, object kind, IReadOnlyList<SelectionItem> items)
+        {
+            var ofKind = new bool[items.Count];
+            for (var i = 0; i < items.Count; i++)
+                ofKind[i] = set[i] && Matches(items[i].Kind, kind);
+
+            return ofKind;
+        }
+
+        private static int Depth(int index, IReadOnlyList<SelectionItem> items)
+        {
+            var depth = 0;
+            for (var parent = items[index].Parent; parent >= 0; parent = items[parent].Parent)
+                depth++;
+
+            return depth;
+        }
+
         private static bool IsTarget(SelectionItem item, object? target) => target is not null && ReferenceEquals(item.Node, target);
+
+        private static bool Has(Keys modifiers, Keys key) => (modifiers & key) == key;
     }
 }

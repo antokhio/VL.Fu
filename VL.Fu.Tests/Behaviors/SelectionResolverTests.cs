@@ -5,11 +5,12 @@ using VL.Lib.IO;
 namespace VL.Fu.Tests.Behaviors
 {
     /// <summary>
-    /// The rules of <see cref="SelectionResolver"/> (task 10b), on hand-built items: what each request deselects and selects,
+    /// The rules of <see cref="SelectionResolver"/> (tasks 10b and 10c), on hand-built items: what each request deselects and selects,
     /// and which covered items a marquee keeps.
     /// </summary>
     /// <remarks>
-    /// The marquee area is (0, 0)–(100, 100); <see cref="Inside"/> lies in it and <see cref="Outside"/> doesn't.
+    /// The marquee area is (0, 0)–(100, 100); <see cref="Inside"/> lies in it and <see cref="Outside"/> doesn't. Items are listed
+    /// front-most first, as the provider collects them. The kinds are strings.
     /// </remarks>
     [TestClass]
     public sealed class SelectionResolverTests
@@ -149,8 +150,173 @@ namespace VL.Fu.Tests.Behaviors
             AssertWrites(Array.Empty<int>(), new[] { 0 }, Resolve(SelectionAction.Marquee, items));
         }
 
-        private static SelectionItem Item(bool selected = false, RectangleF? bounds = null, int parent = -1) =>
-            new(new object(), null, selected, bounds) { Parent = parent };
+        [TestMethod]
+        public void CurrentKind_IsNull_WhenNothingIsSelected_OrNoSelectedItemHasAKind()
+        {
+            Assert.IsNull(SelectionResolver.CurrentKind(Items(Item(kind: "A"), Item(kind: "B"))));
+            Assert.IsNull(SelectionResolver.CurrentKind(Items(Item(selected: true), Item(kind: "B"))));
+        }
+
+        [TestMethod]
+        public void CurrentKind_IsTheKindOfTheFrontMostSelectedItemThatHasOne()
+        {
+            var items = Items(Item(selected: true), Item(kind: "B"), Item(selected: true, kind: "A"), Item(selected: true, kind: "B"));
+
+            Assert.AreEqual("A", SelectionResolver.CurrentKind(items));
+        }
+
+        [TestMethod]
+        [DataRow(null, null, true)]
+        [DataRow("A", null, true)]
+        [DataRow(null, "A", true)]
+        [DataRow("A", "A", true)]
+        [DataRow("A", "B", false)]
+        public void Matches_WhenEitherIsNull_OrTheyAreEqual(string? a, string? b, bool matches) =>
+            Assert.AreEqual(matches, SelectionResolver.Matches(a, b));
+
+        [TestMethod]
+        [DataRow(SelectionAction.Add)]
+        [DataRow(SelectionAction.Toggle)]
+        public void AddOrToggle_OfAnotherKind_DoesNothing(SelectionAction action)
+        {
+            var items = Items(Item(selected: true, kind: "A"), Item(kind: "B"));
+
+            AssertWrites(Array.Empty<int>(), Array.Empty<int>(), Resolve(action, items, target: items[1].Node));
+        }
+
+        [TestMethod]
+        public void Toggle_DeselectsAnItemOfAnotherKind()
+        {
+            var items = Items(Item(selected: true, kind: "A"), Item(selected: true, kind: "B"));
+
+            AssertWrites(new[] { 1 }, Array.Empty<int>(), Resolve(SelectionAction.Toggle, items, target: items[1].Node));
+        }
+
+        [TestMethod]
+        public void Replace_SwitchesKinds()
+        {
+            var items = Items(Item(selected: true, kind: "A"), Item(kind: "B"));
+
+            AssertWrites(new[] { 0 }, new[] { 1 }, Resolve(SelectionAction.Replace, items, target: items[1].Node));
+        }
+
+        [TestMethod]
+        [DataRow("A", null)]
+        [DataRow(null, "B")]
+        public void Add_WithoutAKindOnEitherSide_Selects(string? selectedKind, string? targetKind)
+        {
+            var items = Items(Item(selected: true, kind: selectedKind), Item(kind: targetKind));
+
+            AssertWrites(Array.Empty<int>(), new[] { 1 }, Resolve(SelectionAction.Add, items, target: items[1].Node));
+        }
+
+        [TestMethod]
+        public void Add_WithMixedKindsSelected_AddsOnlyTheFrontMostKind()
+        {
+            var items = Items(Item(selected: true, kind: "A"), Item(selected: true, kind: "B"), Item(kind: "B"), Item(kind: "A"));
+
+            AssertWrites(Array.Empty<int>(), Array.Empty<int>(), Resolve(SelectionAction.Add, items, target: items[2].Node));
+            AssertWrites(Array.Empty<int>(), new[] { 3 }, Resolve(SelectionAction.Add, items, target: items[3].Node));
+        }
+
+        [TestMethod]
+        public void Marquee_KeepsTheCoveredItemsOfTheCurrentKind_WhichOtherKindsDontHide()
+        {
+            var items = Items(
+                Item(selected: true, bounds: Outside, kind: "Vertex", parent: 3),
+                Item(bounds: Inside, kind: "Vertex", parent: 3),
+                Item(bounds: Inside, kind: "Vertex", parent: 3),
+                Item(bounds: Inside, kind: "Polygon")
+            );
+
+            AssertWrites(new[] { 0 }, new[] { 1, 2 }, Resolve(SelectionAction.Marquee, items));
+        }
+
+        [TestMethod]
+        public void Marquee_OfTheCurrentKind_KeepsTheOutermostOfThem()
+        {
+            var items = Items(
+                Item(selected: true, bounds: Outside, kind: "Vertex"),
+                Item(bounds: Inside, kind: "Vertex", parent: 2),
+                Item(bounds: Inside, kind: "Vertex")
+            );
+
+            AssertWrites(new[] { 0 }, new[] { 2 }, Resolve(SelectionAction.Marquee, items));
+        }
+
+        [TestMethod]
+        public void Marquee_AnItemWithoutAKind_CountsAsTheCurrentKind()
+        {
+            var items = Items(Item(selected: true, bounds: Outside, kind: "Vertex"), Item(bounds: Inside), Item(bounds: Inside, kind: "Polygon"));
+
+            AssertWrites(new[] { 0 }, new[] { 1 }, Resolve(SelectionAction.Marquee, items));
+        }
+
+        [TestMethod]
+        public void Marquee_WithoutTheCurrentKind_KeepsTheKindOfTheShallowestOutermostItem()
+        {
+            var items = Items(
+                Item(bounds: Inside, kind: "Sensor", parent: 3),
+                Item(bounds: Inside, kind: "Sensor", parent: 2),
+                Item(bounds: Outside, kind: "Rig"),
+                Item(bounds: Inside, kind: "Rig")
+            );
+
+            AssertWrites(Array.Empty<int>(), new[] { 3 }, Resolve(SelectionAction.Marquee, items));
+        }
+
+        [TestMethod]
+        public void Marquee_ADepthTie_GoesToTheFrontMost()
+        {
+            var items = Items(Item(bounds: Inside, kind: "A"), Item(bounds: Inside, kind: "B"), Item(bounds: Inside, kind: "A"));
+
+            AssertWrites(Array.Empty<int>(), new[] { 0, 2 }, Resolve(SelectionAction.Marquee, items));
+        }
+
+        [TestMethod]
+        public void Marquee_AShallowerItemWithoutAKind_DefersToTheShallowestKindedOne()
+        {
+            var items = Items(
+                Item(bounds: Inside, kind: "B", parent: 3),
+                Item(bounds: Inside),
+                Item(bounds: Inside, kind: "A", parent: 4),
+                Item(bounds: Outside, parent: 4),
+                Item(bounds: Outside)
+            );
+
+            AssertWrites(Array.Empty<int>(), new[] { 1, 2 }, Resolve(SelectionAction.Marquee, items));
+        }
+
+        [TestMethod]
+        public void Marquee_OfAnotherKind_ReplacesTheSelection()
+        {
+            var items = Items(Item(selected: true, bounds: Outside, kind: "A"), Item(bounds: Inside, kind: "B"));
+
+            AssertWrites(new[] { 0 }, new[] { 1 }, Resolve(SelectionAction.Marquee, items));
+        }
+
+        [TestMethod]
+        [DataRow(Keys.Shift)]
+        [DataRow(Keys.Control)]
+        public void Marquee_ShiftOrCtrl_OfAnotherKind_AddsNothing(Keys modifiers)
+        {
+            var items = Items(Item(selected: true, bounds: Outside, kind: "A"), Item(bounds: Inside, kind: "B"));
+
+            AssertWrites(Array.Empty<int>(), Array.Empty<int>(), Resolve(SelectionAction.Marquee, items, modifiers));
+        }
+
+        [TestMethod]
+        [DataRow(Keys.Shift)]
+        [DataRow(Keys.Control)]
+        public void Marquee_ShiftOrCtrl_WithoutACurrentKind_KeepsTheShallowestKind(Keys modifiers)
+        {
+            var items = Items(Item(selected: true, bounds: Outside), Item(bounds: Inside, kind: "B"), Item(bounds: Inside, kind: "C"));
+
+            AssertWrites(Array.Empty<int>(), new[] { 1 }, Resolve(SelectionAction.Marquee, items, modifiers));
+        }
+
+        private static SelectionItem Item(bool selected = false, RectangleF? bounds = null, int parent = -1, string? kind = null) =>
+            new(new object(), null, selected, bounds, kind) { Parent = parent };
 
         private static SelectionItem[] Items(params SelectionItem[] items) => items;
 

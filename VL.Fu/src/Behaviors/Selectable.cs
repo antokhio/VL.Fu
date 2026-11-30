@@ -23,6 +23,10 @@ namespace VL.Fu.Behaviors
     /// <see cref="SelectionMode.Single"/>, Shift and Ctrl on an unselected item replace like a plain press.
     /// </para>
     /// <para>
+    /// A selection holds one <see cref="Kind"/>. Shift and Ctrl don't select an item whose kind doesn't match the selection's, so
+    /// a drag that follows moves that item alone; a plain press replaces the selection whatever its kind.
+    /// </para>
+    /// <para>
     /// The press never asks for the pointer, so a drag on the same node still wins. Whatever the press selected stays selected
     /// when a drag takes the pointer. A click on an item is reported as processed, so it doesn't count as a click on the background.
     /// Without a provider above it, a click toggles the item alone.
@@ -34,6 +38,7 @@ namespace VL.Fu.Behaviors
         private readonly ClickGestureRecognizer _click = new();
 
         private IChannel<bool>? _isSelected = null;
+        private object? _kind = null;
         private bool _enabled = true;
 
         private bool _selectedAtPress = false;
@@ -60,6 +65,18 @@ namespace VL.Fu.Behaviors
             _click.Cancel();
             _isSelected = isSelected;
         }
+
+        public object? Kind => _kind;
+
+        /// <summary>
+        /// What kind of item this is, compared with Equals. A selection holds one kind: Shift and Ctrl don't add an item of
+        /// another kind, and a marquee keeps one kind. Null, the default, matches every kind.
+        /// </summary>
+        /// <remarks>
+        /// Changing the kind of a selected item leaves the selection as it is; the next change by the user applies the rule.
+        /// </remarks>
+        [Fragment(Order = PinOrder.Behavior)]
+        public void SetKind(object? kind = null) => _kind = kind;
 
         public bool Enabled => _enabled;
 
@@ -187,7 +204,7 @@ namespace VL.Fu.Behaviors
             switch (selection.Action)
             {
                 case SelectionAction.CollectItems:
-                    selection.Offer(_isSelected);
+                    selection.Offer(_isSelected, _kind);
                     break;
                 case SelectionAction.CollectBounds when Selected:
                     if (selection.TryGetItemBounds(out var own))

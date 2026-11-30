@@ -113,6 +113,13 @@ Example (F3): nothing selected; the marquee covers all of rig A and sensor S of 
 
 ## As built
 
+- O1 and O2 went with A. O1 needed no code: a refused add leaves the item unselected, so its `Movable` moves it alone.
+- `SelectionItem` gained `Kind`. `SelectionResolver` gained `CurrentKind`, `Matches`, `ShallowestKind` and `Marqueed`, which is §5 steps 1–3 plus the Shift and Ctrl rule of step 4; `ResolveMarquee` then applies the mode as in 10b.
+- An Add or Toggle is allowed when the target is selected or matches the current kind, so Toggle always deselects.
+- Depth counts every offered ancestor, covered or not, through `SelectionItem.Parent`.
+- `SetKind` only stores the kind (F4); nothing is re-checked.
+- Tests: `SelectionResolverTests` gained 25 cases and `SelectionKindTests` has 7. A scene without kinds is covered by the unchanged `SelectionTests` and `MarqueeHierarchyTests`; 596 tests pass.
+
 ## Deferred
 
 - The rotate grip (requirements D1) moves the current selection, whatever its kind, so kinds don't constrain it.

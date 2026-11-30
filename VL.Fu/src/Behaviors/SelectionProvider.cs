@@ -50,6 +50,11 @@ namespace VL.Fu.Behaviors
     /// flips them, and neither deselects anything else. <see cref="MarqueeRect"/> returns to no value. A cancelled marquee selects nothing.
     /// </para>
     /// <para>
+    /// The selection holds one <see cref="Selectable.Kind"/>. A marquee keeps the outermost contained items of the selection's kind,
+    /// where items of other kinds hide nothing. If none is contained, a plain marquee keeps the outermost contained items of the kind
+    /// of the shallowest of them, front-most among equals; Shift and Ctrl keep none. Without kinds, every outermost item counts.
+    /// </para>
+    /// <para>
     /// A drag on the background that starts inside <see cref="SelectionBounds"/> moves the selected items together instead, with the same
     /// buttons, in both modes and whether the marquee is on or not. The items follow through their <see cref="Movable"/> or
     /// <see cref="Transformable"/>, see <see cref="GroupTransaction"/>. Dragging a selected item moves the group the same way.

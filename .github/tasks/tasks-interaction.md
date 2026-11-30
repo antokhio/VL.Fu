@@ -17,5 +17,5 @@ The design and the phase plan are in [summary-interaction-v2.md](../summaries/su
 | N9b | `Scrollable`: wheel and drag scroll, writing `IChannel<Vector2>` applied to the content's transformation; range from the first child's layout | [task-interaction-09b-scroll.md](task-interaction-09b-scroll.md) | N9 | done |
 | N10a | Gesture brackets: start, end and cancel channels on `Draggable`, `Movable`, `Transformable` and `SelectionProvider`; values before signals | [task-interaction-10a-gesture-brackets.md](task-interaction-10a-gesture-brackets.md) | N8 | done |
 | N10b | Hierarchical marquee: the provider resolves every selection change and selects the outermost covered items; deselects before selects | [task-interaction-10b-hierarchical-marquee.md](task-interaction-10b-hierarchical-marquee.md) | N7 | done |
-| N10c | Selection kind: `Selectable.Kind`, one kind per selection, the combined marquee order | [task-interaction-10c-selection-kind.md](task-interaction-10c-selection-kind.md) | N10b | spec |
+| N10c | Selection kind: `Selectable.Kind`, one kind per selection, the combined marquee order | [task-interaction-10c-selection-kind.md](task-interaction-10c-selection-kind.md) | N10b | done |
 | N11 | Docs | | N10c | |

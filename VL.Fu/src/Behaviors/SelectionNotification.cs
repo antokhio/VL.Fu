@@ -61,7 +61,7 @@ namespace VL.Fu.Behaviors
     /// </para>
     /// <para>
     /// A patched item takes part like <see cref="Selectable"/>: it checks <see cref="Concerns"/> with its node, calls <see cref="Offer"/>
-    /// with its selected channel for <see cref="SelectionAction.CollectItems"/>, and calls <see cref="IncludeBounds"/> for
+    /// with its selected channel and kind for <see cref="SelectionAction.CollectItems"/>, and calls <see cref="IncludeBounds"/> for
     /// <see cref="SelectionAction.CollectBounds"/> while selected.
     /// </para>
     /// </remarks>
@@ -183,17 +183,18 @@ namespace VL.Fu.Behaviors
         public void IncludeBounds(RectangleF bounds) => _bounds?.Include(bounds);
 
         /// <summary>
-        /// Offers the node receiving this notification as an item of the provider, with the channel that holds whether it is selected.
-        /// The provider may write <paramref name="isSelected"/> once it decided the change. Only <see cref="SelectionAction.CollectItems"/>
-        /// collects; for the other actions, and for a node the provider doesn't concern, it does nothing.
+        /// Offers the node receiving this notification as an item of the provider, with the channel that holds whether it is selected
+        /// and its kind (task 10c), which null matches any of. The provider may write <paramref name="isSelected"/> once it decided
+        /// the change. Only <see cref="SelectionAction.CollectItems"/> collects; for the other actions, and for a node the provider
+        /// doesn't concern, it does nothing.
         /// </summary>
-        public void Offer(IChannel<bool>? isSelected)
+        public void Offer(IChannel<bool>? isSelected, object? kind = null)
         {
             if (_items is null || Sender is not FuNotificationSender { Node: var node } || !Concerns(node))
                 return;
 
             RectangleF? bounds = TryGetItemBounds(out var b) ? b : null;
-            _items.Add(new SelectionItem(node, isSelected, isSelected?.Value ?? false, bounds));
+            _items.Add(new SelectionItem(node, isSelected, isSelected?.Value ?? false, bounds, kind));
         }
 
         /// <summary>
