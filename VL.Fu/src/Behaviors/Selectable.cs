@@ -176,43 +176,18 @@ namespace VL.Fu.Behaviors
             return true;
         }
 
+        /// <summary>
+        /// Answers the provider's queries. Changes are decided and written by the provider, so the other actions need nothing here.
+        /// </summary>
         private void Apply(SelectionNotification selection)
         {
             if (selection.Sender is not FuNotificationSender { Node: var node } || !selection.Concerns(node))
                 return;
 
-            var isTarget = ReferenceEquals(node, selection.Target);
             switch (selection.Action)
             {
-                case SelectionAction.Clear:
-                    _isSelected?.EnsureValue(false);
-                    break;
-                case SelectionAction.Replace:
-                    _isSelected?.EnsureValue(isTarget);
-                    break;
-                case SelectionAction.Add when isTarget:
-                    _isSelected?.EnsureValue(true);
-                    break;
-                case SelectionAction.Toggle when isTarget:
-                    _isSelected?.EnsureValue(!Selected);
-                    break;
-                case SelectionAction.Marquee:
-                    var inside =
-                        selection.TryGetItemBounds(out var bounds) && SelectionNotification.Contains(selection.Area, bounds);
-                    if (Has(selection.ModifierKeys, Keys.Control))
-                    {
-                        if (inside)
-                            _isSelected?.EnsureValue(!Selected);
-                    }
-                    else if (Has(selection.ModifierKeys, Keys.Shift))
-                    {
-                        if (inside)
-                            _isSelected?.EnsureValue(true);
-                    }
-                    else
-                    {
-                        _isSelected?.EnsureValue(inside);
-                    }
+                case SelectionAction.CollectItems:
+                    selection.Offer(_isSelected);
                     break;
                 case SelectionAction.CollectBounds when Selected:
                     if (selection.TryGetItemBounds(out var own))

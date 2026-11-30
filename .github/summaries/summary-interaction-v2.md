@@ -406,7 +406,7 @@ The providers talk to their items through notifications instead of walks and int
 | v1 | v2 |
 |---|---|
 | `Selectable` finds its provider by walking up (S1) | Same: walk up from the pass node and find the nearest node with a `SelectionProvider` behavior |
-| The provider walks its subtree to clear or select (S3) | The provider dispatches `SelectionNotification(provider, action, target, rect, modifiers)` into its subtree. `action` is `Clear`, `Replace`, `Add`, `Toggle` or `Marquee`. Each `Selectable` acts only if its nearest provider is `provider`, which also hides the items of nested providers (S3) |
+| The provider walks its subtree to clear or select (S3) | The provider dispatches `SelectionNotification(provider, action, target, rect, modifiers)` into its subtree as a request. `action` is `Clear`, `Replace`, `Add`, `Toggle` or `Marquee`. When the request reaches the provider, it sends `CollectItems` as a **query**; each `Selectable` whose nearest provider is `provider` offers its `IsSelected` channel, which also hides the items of nested providers (S3). The provider decides the change and writes the channels, every deselect before any select. A marquee keeps the outermost covered items (task 10b) |
 | The provider computes the bounds by walking the selected items (S8) | The provider sends `SelectionNotification(action = CollectBounds)` as a **query** (§4.3). Selected items add their box, mapped into provider space through the sender matrices, to the notification's accumulator (decided) |
 
 ### 7.2 Group manipulation: transactions (R8)

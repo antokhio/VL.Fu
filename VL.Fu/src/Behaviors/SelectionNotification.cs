@@ -3,6 +3,7 @@ using Stride.Core.Mathematics;
 using VL.Fu.Core.Interaction;
 using VL.Lib.IO;
 using VL.Lib.IO.Notifications;
+using VL.Lib.Reactive;
 
 namespace VL.Fu.Behaviors
 {
@@ -32,8 +33,8 @@ namespace VL.Fu.Behaviors
         Toggle,
 
         /// <summary>
-        /// The items inside the marquee area select. Shift adds them, Ctrl flips them, and without either
-        /// exactly the items inside end up selected.
+        /// The outermost items inside the marquee area select: an item inside it hides the items inside it that are below it.
+        /// Shift adds them, Ctrl flips them, and without either exactly they end up selected.
         /// </summary>
         Marquee,
 
@@ -41,15 +42,28 @@ namespace VL.Fu.Behaviors
         /// A query: selected items include their bounds, and nothing changes.
         /// </summary>
         CollectBounds,
+
+        /// <summary>
+        /// A query: every item offers its selected state, and nothing changes. The provider sends it before every change,
+        /// to decide the change and write it.
+        /// </summary>
+        CollectItems,
     }
 
     /// <summary>
     /// Sent by a <see cref="SelectionProvider"/> into its subtree to change or ask about the selection (v2 §7.1).
-    /// Each item acts only when the provider is its nearest one, see <see cref="Concerns"/>, so the items of a nested provider stay out of it.
+    /// Each item answers only when the provider is its nearest one, see <see cref="Concerns"/>, so the items of a nested provider stay out of it.
     /// </summary>
     /// <remarks>
-    /// A patched item takes part like <see cref="Selectable"/>: it checks <see cref="Concerns"/> with its node, applies <see cref="Action"/>
-    /// to its own selected state, and for <see cref="SelectionAction.CollectBounds"/> calls <see cref="IncludeBounds"/> while selected.
+    /// <para>
+    /// A change (<see cref="SelectionAction.Clear"/> to <see cref="SelectionAction.Marquee"/>) is a request: the provider decides it
+    /// and writes the items' channels itself, every deselect before any select. Items don't act on it.
+    /// </para>
+    /// <para>
+    /// A patched item takes part like <see cref="Selectable"/>: it checks <see cref="Concerns"/> with its node, calls <see cref="Offer"/>
+    /// with its selected channel for <see cref="SelectionAction.CollectItems"/>, and calls <see cref="IncludeBounds"/> for
+    /// <see cref="SelectionAction.CollectBounds"/> while selected.
+    /// </para>
     /// </remarks>
     public sealed class SelectionNotification : NotificationBase
     {
@@ -59,6 +73,7 @@ namespace VL.Fu.Behaviors
         private readonly RectangleF _area;
         private readonly SKMatrix? _windowToProvider;
         private readonly BoundsAccumulator? _bounds;
+        private readonly List<SelectionItem>? _items;
 
         /// <param name="provider">The provider that sends it.</param>
         /// <param name="action">What the items do.</param>
@@ -81,6 +96,7 @@ namespace VL.Fu.Behaviors
                 area,
                 windowToProvider,
                 action == SelectionAction.CollectBounds ? new BoundsAccumulator() : null,
+                action == SelectionAction.CollectItems ? new List<SelectionItem>() : null,
                 modifierKeys,
                 provider
             ) { }
@@ -92,6 +108,7 @@ namespace VL.Fu.Behaviors
             RectangleF area,
             SKMatrix? windowToProvider,
             BoundsAccumulator? bounds,
+            List<SelectionItem>? items,
             Keys modifierKeys,
             object sender
         )
@@ -103,6 +120,7 @@ namespace VL.Fu.Behaviors
             _area = area;
             _windowToProvider = windowToProvider;
             _bounds = bounds;
+            _items = items;
         }
 
         public SelectionProvider Provider => _provider;
@@ -124,6 +142,12 @@ namespace VL.Fu.Behaviors
         /// The union of the bounds the selected items included. Null when none did.
         /// </summary>
         internal RectangleF? CollectedBounds => _bounds?.Value;
+
+        /// <summary>
+        /// The items that offered themselves, in the order they did: front-most first, children before their parents.
+        /// Empty for every action but <see cref="SelectionAction.CollectItems"/>.
+        /// </summary>
+        internal IReadOnlyList<SelectionItem> CollectedItems => _items ?? (IReadOnlyList<SelectionItem>)Array.Empty<SelectionItem>();
 
         /// <summary>
         /// Whether <see cref="Provider"/> is the nearest provider above <paramref name="item"/>, so the item should act on this notification.
@@ -159,13 +183,27 @@ namespace VL.Fu.Behaviors
         public void IncludeBounds(RectangleF bounds) => _bounds?.Include(bounds);
 
         /// <summary>
+        /// Offers the node receiving this notification as an item of the provider, with the channel that holds whether it is selected.
+        /// The provider may write <paramref name="isSelected"/> once it decided the change. Only <see cref="SelectionAction.CollectItems"/>
+        /// collects; for the other actions, and for a node the provider doesn't concern, it does nothing.
+        /// </summary>
+        public void Offer(IChannel<bool>? isSelected)
+        {
+            if (_items is null || Sender is not FuNotificationSender { Node: var node } || !Concerns(node))
+                return;
+
+            RectangleF? bounds = TryGetItemBounds(out var b) ? b : null;
+            _items.Add(new SelectionItem(node, isSelected, isSelected?.Value ?? false, bounds));
+        }
+
+        /// <summary>
         /// Whether <paramref name="outer"/> fully contains <paramref name="inner"/> (C3). Touching edges count as inside.
         /// </summary>
         internal static bool Contains(RectangleF outer, RectangleF inner) =>
             inner.Left >= outer.Left && inner.Top >= outer.Top && inner.Right <= outer.Right && inner.Bottom <= outer.Bottom;
 
         public override INotification WithSender(object sender) =>
-            new SelectionNotification(_provider, _action, _target, _area, _windowToProvider, _bounds, ModifierKeys, sender);
+            new SelectionNotification(_provider, _action, _target, _area, _windowToProvider, _bounds, _items, ModifierKeys, sender);
 
         public override INotification Transform(INotificationSpaceTransformer transformer) => this;
 

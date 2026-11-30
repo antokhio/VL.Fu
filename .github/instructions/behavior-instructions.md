@@ -191,6 +191,7 @@ A gesture that needs the pointer to itself asks for it and publishes only once t
 
 * `notification.Dispatch(x)` sends `x` to the receiving node's subtree after the current delivery. `notification.Query(q)` delivers `q` there synchronously; its receivers only add to the accumulator `q` carries. The internal `DispatchInto` sends into an ancestor's subtree, such as the selection scope.
 * A custom notification is a `public sealed class XNotification : NotificationBase` and implements `WithSender` and `Transform`. Use `SelectionNotification` and `GroupManipulationNotification` as templates.
+* A provider that decides for its items, as `SelectionProvider` does, collects them with a query (`CollectItems`, where each item offers its channel), decides in a pure internal class (`SelectionResolver`), and writes the channels itself in a fixed order. The items don't act on the request.
 * A receiver ignores what it dispatched itself by comparing the sender.
 * Wrong calls log a warning and do nothing, never throw. That covers calls outside a delivery, with a foreign notification or while answering a query.
 

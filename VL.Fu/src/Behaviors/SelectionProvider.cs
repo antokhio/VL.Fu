@@ -38,13 +38,16 @@ namespace VL.Fu.Behaviors
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The provider stores no selection: each item's <c>IsSelected</c> channel is the truth. The provider changes it by sending
-    /// a <see cref="SelectionNotification"/> into its subtree, and items of a nested provider ignore it.
+    /// The provider stores no selection: each item's <c>IsSelected</c> channel is the truth. To change it, the provider sends a
+    /// <see cref="SelectionNotification"/> request into its subtree. When the request reaches it, it asks its items for their channels,
+    /// decides the change, and writes every deselect before any select, so an observer never sees the old and the new selection at once.
+    /// Items of a nested provider stay out of it.
     /// </para>
     /// <para>
     /// A drag on the background that starts outside <see cref="SelectionBounds"/> draws a marquee. It asks for the pointer when
-    /// it passes the threshold and, once granted, writes <see cref="MarqueeRect"/>. On release the items the marquee fully contains
-    /// are selected, and <see cref="MarqueeRect"/> returns to no value. A cancelled marquee selects nothing.
+    /// it passes the threshold and, once granted, writes <see cref="MarqueeRect"/>. On release the outermost items the marquee fully
+    /// contains are selected: an item inside it hides the items below it that are inside too, in every mode. Shift adds them, Ctrl
+    /// flips them, and neither deselects anything else. <see cref="MarqueeRect"/> returns to no value. A cancelled marquee selects nothing.
     /// </para>
     /// <para>
     /// A drag on the background that starts inside <see cref="SelectionBounds"/> moves the selected items together instead, with the same
@@ -266,9 +269,11 @@ namespace VL.Fu.Behaviors
             switch (notification)
             {
                 case SelectionNotification selection:
-                    // Its own change reaches it after its items, so the bounds are up to date.
-                    if (ReferenceEquals(selection.Provider, this) && selection.Action != SelectionAction.CollectBounds)
+                    if (ReferenceEquals(selection.Provider, this) && selection.Action is not (SelectionAction.CollectBounds or SelectionAction.CollectItems))
+                    {
+                        Resolve(selection);
                         RefreshBounds(notification);
+                    }
                     return false;
                 case PointerCaptureNotification capture when capture.Grants(this):
                     return OnGranted(capture);
@@ -481,6 +486,28 @@ namespace VL.Fu.Behaviors
         /// </summary>
         private SKMatrix GroupDelta() =>
             SKMatrix.CreateTranslation(_lastInWindow.X - _pressInWindow.X, _lastInWindow.Y - _pressInWindow.Y);
+
+        /// <summary>
+        /// Decides <paramref name="request"/> from what the items offer and writes their channels: every deselect, then every select,
+        /// each in the order the items offered (task 10b).
+        /// </summary>
+        private void Resolve(SelectionNotification request)
+        {
+            if (InteractionPass.Current is not { IsQuery: false })
+                return;
+
+            var windowToNode = (request.Sender as FuNotificationSender)?.WindowToNodeMatrix;
+            var query = new SelectionNotification(this, SelectionAction.CollectItems, null, default, windowToNode, request.ModifierKeys);
+            request.Query(query);
+
+            var items = query.CollectedItems;
+            SelectionResolver.Link(items);
+            var writes = SelectionResolver.Resolve(request.Action, request.ModifierKeys, request.Target, request.Area, items);
+            foreach (var i in writes.Deselect)
+                items[i].IsSelected?.EnsureValue(false);
+            foreach (var i in writes.Select)
+                items[i].IsSelected?.EnsureValue(true);
+        }
 
         /// <summary>
         /// Asks the items for their bounds and writes them to <see cref="SelectionBounds"/>. Returns them for the press to test.

@@ -112,6 +112,13 @@ The existing `SelectionTests` and `GroupManipulationTests` pass unchanged.
 
 ## As built
 
+- O1 went with A: the provider writes the offered channels.
+- `SelectionItem` is an internal record of the offer, with the node as `object` and a settable `Parent`: the index of the nearest offered item above it. `SelectionResolver.Link` sets it by walking up the nodes, so `Resolve`, `Covered` and `Outermost` work on indices only and the tests build items by hand.
+- `SelectionWrites` holds the two index lists; the provider writes `Deselect`, then `Select`.
+- `Offer` checks `Concerns` itself, so an item of another provider that offers anyway is ignored. `Selectable` still checks first, as it needs it for `CollectBounds` too.
+- Requests are resolved only inside a pass that isn't a query, like `RefreshBounds`.
+- Tests: `SelectionResolverTests` (17) and `MarqueeHierarchyTests` (9). The patched item is tested with a marquee and a background click rather than a click on it: sending a click request is `Selectable`'s internal job, and a patched item can't send one. The existing `SelectionTests` and `GroupManipulationTests` pass unchanged; 564 tests pass.
+
 ## Deferred
 
 - One query for bounds and items (D4).
