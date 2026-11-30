@@ -85,6 +85,18 @@ Rules:
 * Buttons are `MouseButtons`, and a touch counts as `MouseButtons.Left`. A behavior that treats mouse and touch differently, such as `Scrollable`, tells them apart by `sample.PointerId == PointerIds.Mouse` at the press.
 * Facts about the node, such as the hit test, the transform pivot and the clip area, come from the internal `IInteractionNode`. Each is forwarded explicitly in `Interactive`. A behavior that needs another layout fact gets it added there; don't make layout members public for it.
 
+### Gesture brackets
+
+A behavior that manipulates a value the host may want to undo exposes a bracket (task 10a): a running bool `IsXing` and the bangs `OnXStart`, `OnXEnd` and `OnXCancel`, named after the gesture, as `Draggable`, `Movable`, `Transformable` and `SelectionProvider` do.
+
+* Keep one internal `GestureBracket`. `Open` remembers the channels it opened on; `End` and `Cancel` close on those, so a swap closes on the old channels and the new ones stay untouched.
+* The signals are channel writes made inside the notification that causes them, never polled. The order is a contract, in the same frame:
+  * start: the bool rises, the start bang fires, then the first value is written. Open in `OnGranted` before writing.
+  * end: the last value is written, the bool falls, then the end bang fires.
+  * cancel: the restored value is written, the bool falls, then the cancel bang fires. Close in `Reset` after the restore, so every cancel path (Esc, a stronger claim, disabling, a swap, removal) closes it.
+* A gesture under a selection is bracketed once, by the `SelectionProvider`, not by its members: open only when `GroupTransaction.TryStart` returned null. The provider opens in `GroupTransaction.Begin` and closes with `AfterDelivery`, after the members have written the End or Cancel phase.
+* A press under the threshold opens nothing, and a gesture that hands over to another one (a drag becoming a pinch) ends its bracket and opens a new one.
+
 ## 2. `Notify`
 
 ```csharp
@@ -202,6 +214,7 @@ Helpers in `BehaviorScene.cs`:
   * Scene helpers: `Attach`, `Resize`, `AddChild`, `Clip`. `Claims` exposes the claims.
 * `Recorder<T>`: a real channel plus every value written into it. Equal `EnsureValue` writes show up once; fired events show up every time.
 * `Probe`: a behavior made of one function, for a competitor that only asks, processes or watches.
+* `ChannelLog`: channels (`Watch`, `Bang`) that all write into one ordered `Entries` list, for checking the order across channels, such as a bracket against its values. See `GestureBracketTests`.
 
 Rules:
 

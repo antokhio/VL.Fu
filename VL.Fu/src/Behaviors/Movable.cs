@@ -1,3 +1,4 @@
+using System.Reactive;
 using SkiaSharp;
 using Stride.Core.Mathematics;
 using VL.Core;
@@ -34,6 +35,12 @@ namespace VL.Fu.Behaviors
     /// was disabled, <see cref="Position"/> returns to where it was at the press. Use either <see cref="Movable"/> or
     /// <see cref="Transformable"/> on a node, not both.
     /// </para>
+    /// <para>
+    /// A move of this node alone is bracketed by <see cref="IsMoving"/>, <see cref="OnMoveStart"/>, <see cref="OnMoveEnd"/> and
+    /// <see cref="OnMoveCancel"/>: <see cref="IsMoving"/> turns true and <see cref="OnMoveStart"/> fires before the first position
+    /// is written; the last or restored position is written before <see cref="IsMoving"/> turns false and the end or cancel fires.
+    /// A group move is bracketed once, by its <see cref="SelectionProvider"/>, and fires none of these.
+    /// </para>
     /// </remarks>
     [ProcessNode(Name = "Movable", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
     public sealed class Movable : NodeBase, IBehavior
@@ -41,7 +48,13 @@ namespace VL.Fu.Behaviors
         private readonly DragGestureRecognizer _drag = new();
 
         private IChannel<Vector2>? _position = null;
+        private IChannel<bool>? _isMoving = null;
+        private IChannel<Unit>? _onMoveStart = null;
+        private IChannel<Unit>? _onMoveEnd = null;
+        private IChannel<Unit>? _onMoveCancel = null;
         private bool _enabled = true;
+
+        private readonly GestureBracket _bracket = new();
 
         private bool _granted = false;
         private int? _owedRelease = null;
@@ -83,6 +96,81 @@ namespace VL.Fu.Behaviors
             CancelDrag();
             _member = null;
             _position = position;
+        }
+
+        /// <summary>
+        /// True while the node is moved alone, from the start of the drag until it ends or is cancelled.
+        /// </summary>
+        public IChannel<bool>? IsMoving => _isMoving;
+
+        /// <summary>
+        /// Connects the channel that receives whether the node is moved alone. Changing it during a drag cancels the drag,
+        /// which writes false to the previous channel.
+        /// </summary>
+        [Fragment(Order = PinOrder.Behavior)]
+        public void SetIsMoving(IChannel<bool>? isMoving)
+        {
+            if (ReferenceEquals(isMoving, _isMoving))
+                return;
+
+            CancelDrag();
+            _isMoving = isMoving;
+        }
+
+        /// <summary>
+        /// Fires when a move alone starts, after <see cref="IsMoving"/> turned true and before the first position is written.
+        /// </summary>
+        public IChannel<Unit>? OnMoveStart => _onMoveStart;
+
+        /// <summary>
+        /// Connects the channel that fires when a move alone starts. Changing it during a drag cancels the drag.
+        /// </summary>
+        [Fragment(Order = PinOrder.Behavior)]
+        public void SetOnMoveStart(IChannel<Unit>? onMoveStart)
+        {
+            if (ReferenceEquals(onMoveStart, _onMoveStart))
+                return;
+
+            CancelDrag();
+            _onMoveStart = onMoveStart;
+        }
+
+        /// <summary>
+        /// Fires when a move alone ends, after the last position was written and <see cref="IsMoving"/> turned false.
+        /// </summary>
+        public IChannel<Unit>? OnMoveEnd => _onMoveEnd;
+
+        /// <summary>
+        /// Connects the channel that fires when a move alone ends. Changing it during a drag cancels the drag.
+        /// </summary>
+        [Fragment(Order = PinOrder.Behavior)]
+        public void SetOnMoveEnd(IChannel<Unit>? onMoveEnd)
+        {
+            if (ReferenceEquals(onMoveEnd, _onMoveEnd))
+                return;
+
+            CancelDrag();
+            _onMoveEnd = onMoveEnd;
+        }
+
+        /// <summary>
+        /// Fires when a move alone is cancelled, after the position at the press was written back and <see cref="IsMoving"/>
+        /// turned false.
+        /// </summary>
+        public IChannel<Unit>? OnMoveCancel => _onMoveCancel;
+
+        /// <summary>
+        /// Connects the channel that fires when a move alone is cancelled. Changing it during a drag cancels the drag,
+        /// which fires the previous channel.
+        /// </summary>
+        [Fragment(Order = PinOrder.Behavior)]
+        public void SetOnMoveCancel(IChannel<Unit>? onMoveCancel)
+        {
+            if (ReferenceEquals(onMoveCancel, _onMoveCancel))
+                return;
+
+            CancelDrag();
+            _onMoveCancel = onMoveCancel;
         }
 
         /// <summary>
@@ -196,6 +284,7 @@ namespace VL.Fu.Behaviors
                     _lastInWindow = sample.PositionInWindow;
                     _granted = false;
                     Publish(notification, in drag);
+                    _bracket.End();
                     if (_drive is { } transaction)
                     {
                         _drive = null;
@@ -227,6 +316,10 @@ namespace VL.Fu.Behaviors
             {
                 _drive = transaction;
                 transaction.Begin(capture);
+            }
+            else
+            {
+                _bracket.Open(this, _isMoving, _onMoveStart, _onMoveEnd, _onMoveCancel);
             }
 
             Publish(capture, in current);
@@ -342,6 +435,7 @@ namespace VL.Fu.Behaviors
                 else
                 {
                     _position?.EnsureValue(_positionAtPress);
+                    _bracket.Cancel();
                 }
             }
 

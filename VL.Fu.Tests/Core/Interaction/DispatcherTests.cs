@@ -344,6 +344,49 @@ namespace VL.Fu.Tests.Core.Interaction
             Assert.IsFalse(scene.Log.Any(e => e.EndsWith(":Ping")));
         }
 
+        // AfterDelivery
+
+        [TestMethod]
+        public void AfterDelivery_RunsAfterThePassesQueuedBeforeIt_AndBeforeTheOnesQueuedAfter()
+        {
+            using var scene = CreateScene();
+            scene[scene.Front].OnNotify = n =>
+            {
+                if (n is not KeyDownNotification)
+                    return;
+
+                n.Dispatch(new Ping(null!));
+                Assert.IsTrue(n.AfterDelivery(() => scene.Log.Add("after")));
+                n.Dispatch(new Ping(null!));
+            };
+
+            scene.Root.Notify(Key(), CallerInfo.Default);
+
+            CollectionAssert.AreEqual(
+                Entries("KeyDown", "child", "front", "back", "root")
+                    .Concat(Entries("Ping", "child", "front"))
+                    .Append("after")
+                    .Concat(Entries("Ping", "child", "front"))
+                    .ToArray(),
+                scene.Log
+            );
+        }
+
+        [TestMethod]
+        public void AfterDelivery_OutsideAPass_ReturnsFalse_AndRunsNothing_WithAWarning()
+        {
+            using var scene = CreateScene();
+            scene.Root.Notify(Key(), CallerInfo.Default);
+            var received = scene[scene.Front].Received.Single();
+            var ran = false;
+
+            Assert.IsFalse(received.AfterDelivery(() => ran = true));
+            scene.Root.Notify(Key(), CallerInfo.Default);
+
+            Assert.IsFalse(ran);
+            Assert.AreEqual(1, scene.Front.Warnings.Count);
+        }
+
         [TestMethod]
         public void Dispatch_WithANotificationThePassIsNotDelivering_DoesNothing_WithAWarning()
         {

@@ -72,6 +72,23 @@ namespace VL.Fu.Core.Interaction
         }
 
         /// <summary>
+        /// Runs <paramref name="action"/> once every notification queued so far in this delivery has reached its receivers,
+        /// and before the ones queued after this call. Returns false, after a warning, when no Fu node is receiving
+        /// <paramref name="notification"/>, and then nothing runs.
+        /// </summary>
+        /// <remarks>
+        /// A behavior that sends a notification other behaviors act on uses it to report what they did, in order.
+        /// </remarks>
+        internal static bool AfterDelivery(this INotification notification, Action action)
+        {
+            if (!TryGetActingPass(notification, nameof(AfterDelivery), out var pass))
+                return false;
+
+            pass.Dispatcher.EnqueueAction(action);
+            return true;
+        }
+
+        /// <summary>
         /// Delivers <paramref name="query"/> to the subtree of the node that is receiving <paramref name="notification"/>,
         /// the node itself included, and returns once every displayed node there has seen it.
         /// </summary>

@@ -1,3 +1,4 @@
+using System.Reactive;
 using SkiaSharp;
 using Stride.Core.Mathematics;
 using VL.Core;
@@ -35,6 +36,14 @@ namespace VL.Fu.Behaviors
     /// was disabled, <see cref="Transformation"/> returns to its value at the start of the gesture. Use either <see cref="Movable"/>
     /// or <see cref="Transformable"/> on a node, not both.
     /// </para>
+    /// <para>
+    /// A gesture of this node alone is bracketed by <see cref="IsTransforming"/>, <see cref="OnTransformStart"/>,
+    /// <see cref="OnTransformEnd"/> and <see cref="OnTransformCancel"/>: <see cref="IsTransforming"/> turns true and
+    /// <see cref="OnTransformStart"/> fires before the first transformation is written; the last or restored transformation is
+    /// written before <see cref="IsTransforming"/> turns false and the end or cancel fires. A drag that turns into a pinch ends,
+    /// and the pinch starts a bracket of its own. A group gesture is bracketed once, by its <see cref="SelectionProvider"/>,
+    /// and fires none of these.
+    /// </para>
     /// </remarks>
     [ProcessNode(Name = "Transformable", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
     public sealed class Transformable : NodeBase, IBehavior
@@ -44,6 +53,11 @@ namespace VL.Fu.Behaviors
         private readonly int[] _pointers = new int[2];
 
         private IChannel<Matrix>? _transformation = null;
+        private IChannel<bool>? _isTransforming = null;
+        private IChannel<Unit>? _onTransformStart = null;
+        private IChannel<Unit>? _onTransformEnd = null;
+        private IChannel<Unit>? _onTransformCancel = null;
+        private readonly GestureBracket _bracket = new();
         private bool _allowTranslate = true;
         private bool _allowScale = true;
         private bool _allowRotate = true;
@@ -95,6 +109,83 @@ namespace VL.Fu.Behaviors
             CancelGesture();
             _member = null;
             _transformation = transformation;
+        }
+
+        /// <summary>
+        /// True while the node is transformed alone, from the start of a gesture until it ends or is cancelled.
+        /// </summary>
+        public IChannel<bool>? IsTransforming => _isTransforming;
+
+        /// <summary>
+        /// Connects the channel that receives whether the node is transformed alone. Changing it during a gesture cancels
+        /// the gesture, which writes false to the previous channel.
+        /// </summary>
+        [Fragment(Order = PinOrder.Behavior)]
+        public void SetIsTransforming(IChannel<bool>? isTransforming)
+        {
+            if (ReferenceEquals(isTransforming, _isTransforming))
+                return;
+
+            CancelGesture();
+            _isTransforming = isTransforming;
+        }
+
+        /// <summary>
+        /// Fires when a gesture alone starts, after <see cref="IsTransforming"/> turned true and before the first
+        /// transformation is written.
+        /// </summary>
+        public IChannel<Unit>? OnTransformStart => _onTransformStart;
+
+        /// <summary>
+        /// Connects the channel that fires when a gesture alone starts. Changing it during a gesture cancels the gesture.
+        /// </summary>
+        [Fragment(Order = PinOrder.Behavior)]
+        public void SetOnTransformStart(IChannel<Unit>? onTransformStart)
+        {
+            if (ReferenceEquals(onTransformStart, _onTransformStart))
+                return;
+
+            CancelGesture();
+            _onTransformStart = onTransformStart;
+        }
+
+        /// <summary>
+        /// Fires when a gesture alone ends, after the last transformation was written and <see cref="IsTransforming"/>
+        /// turned false.
+        /// </summary>
+        public IChannel<Unit>? OnTransformEnd => _onTransformEnd;
+
+        /// <summary>
+        /// Connects the channel that fires when a gesture alone ends. Changing it during a gesture cancels the gesture.
+        /// </summary>
+        [Fragment(Order = PinOrder.Behavior)]
+        public void SetOnTransformEnd(IChannel<Unit>? onTransformEnd)
+        {
+            if (ReferenceEquals(onTransformEnd, _onTransformEnd))
+                return;
+
+            CancelGesture();
+            _onTransformEnd = onTransformEnd;
+        }
+
+        /// <summary>
+        /// Fires when a gesture alone is cancelled, after the transformation at its start was written back and
+        /// <see cref="IsTransforming"/> turned false.
+        /// </summary>
+        public IChannel<Unit>? OnTransformCancel => _onTransformCancel;
+
+        /// <summary>
+        /// Connects the channel that fires when a gesture alone is cancelled. Changing it during a gesture cancels the gesture,
+        /// which fires the previous channel.
+        /// </summary>
+        [Fragment(Order = PinOrder.Behavior)]
+        public void SetOnTransformCancel(IChannel<Unit>? onTransformCancel)
+        {
+            if (ReferenceEquals(onTransformCancel, _onTransformCancel))
+                return;
+
+            CancelGesture();
+            _onTransformCancel = onTransformCancel;
         }
 
         public bool AllowTranslate => _allowTranslate;
@@ -187,7 +278,7 @@ namespace VL.Fu.Behaviors
                 case PinchPhase.Ended when _pinchGranted:
                     _pinchGranted = false;
                     PublishPinch(notification, in pinch);
-                    EndGroup(notification);
+                    EndGesture(notification);
                     // The other touch is still down, but this pinch is over: let it go back to the nodes it was pressed on.
                     notification.ReleasePointerCapture(this);
                     return true;
@@ -224,7 +315,7 @@ namespace VL.Fu.Behaviors
                     _lastInWindow = sample.PositionInWindow;
                     _dragGranted = false;
                     PublishDrag(notification, in drag);
-                    EndGroup(notification);
+                    EndGesture(notification);
                     return true;
                 default:
                     return false;
@@ -281,6 +372,10 @@ namespace VL.Fu.Behaviors
             {
                 _drive = transaction;
                 transaction.Begin(capture);
+            }
+            else
+            {
+                _bracket.Open(this, _isTransforming, _onTransformStart, _onTransformEnd, _onTransformCancel);
             }
 
             return true;
@@ -403,14 +498,18 @@ namespace VL.Fu.Behaviors
             if (_dragGranted)
             {
                 _dragGranted = false;
-                EndGroup(notification);
+                EndGesture(notification);
             }
 
             _drag.Cancel();
         }
 
-        private void EndGroup(INotification notification)
+        /// <summary>
+        /// The gesture wrote its last value: a gesture alone closes its bracket, a group gesture ends its transaction.
+        /// </summary>
+        private void EndGesture(INotification notification)
         {
+            _bracket.End();
             if (_drive is not { } transaction)
                 return;
 
@@ -473,6 +572,7 @@ namespace VL.Fu.Behaviors
                 else
                 {
                     _transformation?.EnsureValue(_matrixAtStart);
+                    _bracket.Cancel();
                 }
             }
 

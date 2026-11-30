@@ -136,7 +136,14 @@ namespace VL.Fu.Core.Interaction
         /// Queues <paramref name="notification"/> to run as its own pass after the running one.
         /// </summary>
         public void Enqueue(INotification notification, CallerInfo caller, Delivery delivery) =>
-            _outbox.Enqueue(new QueuedNotification(notification, caller, delivery));
+            _outbox.Enqueue(new QueuedNotification(notification, caller, delivery, null));
+
+        /// <summary>
+        /// Queues <paramref name="action"/> to run once the passes queued before it are delivered, and before the ones
+        /// queued after it. It counts as a pass against <see cref="MaxQueuedPasses"/>.
+        /// </summary>
+        internal void EnqueueAction(Action action) =>
+            _outbox.Enqueue(new QueuedNotification(null, CallerInfo.Default, default, action));
 
         /// <summary>
         /// Delivers <paramref name="query"/> into the subtree of the node acting in <paramref name="outer"/> right away,
@@ -215,7 +222,10 @@ namespace VL.Fu.Core.Interaction
 
                 var next = _outbox.Dequeue();
                 passes++;
-                RunPass(next.Notification, next.Caller, next.Delivery);
+                if (next.Action is { } action)
+                    action();
+                else
+                    RunPass(next.Notification!, next.Caller, next.Delivery);
             }
         }
 
@@ -435,6 +445,6 @@ namespace VL.Fu.Core.Interaction
             _pool.Push(pass);
         }
 
-        private readonly record struct QueuedNotification(INotification Notification, CallerInfo Caller, Delivery Delivery);
+        private readonly record struct QueuedNotification(INotification? Notification, CallerInfo Caller, Delivery Delivery, Action? Action);
     }
 }

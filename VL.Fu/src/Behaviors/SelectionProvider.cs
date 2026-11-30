@@ -1,3 +1,4 @@
+using System.Reactive;
 using SkiaSharp;
 using Stride.Core.Mathematics;
 using VL.Core;
@@ -51,6 +52,12 @@ namespace VL.Fu.Behaviors
     /// <see cref="Transformable"/>, see <see cref="GroupTransaction"/>. Dragging a selected item moves the group the same way.
     /// </para>
     /// <para>
+    /// Every group move, whoever drives it, is bracketed once here by <see cref="IsManipulating"/>, <see cref="OnManipulationStart"/>,
+    /// <see cref="OnManipulationEnd"/> and <see cref="OnManipulationCancel"/>; the items' own brackets don't fire. It opens before
+    /// any item writes a value, and closes once every item wrote its last or restored value: <see cref="IsManipulating"/> turns false,
+    /// then the end or cancel fires. A marquee isn't bracketed.
+    /// </para>
+    /// <para>
     /// <see cref="SelectionBounds"/> is refreshed with every pointer input the provider receives and after every change it makes.
     /// A change the patch makes through an item's channel shows up with the next pointer input.
     /// </para>
@@ -63,6 +70,11 @@ namespace VL.Fu.Behaviors
 
         private IChannel<Optional<RectangleF>>? _selectionBounds = null;
         private IChannel<Optional<RectangleF>>? _marqueeRect = null;
+        private IChannel<bool>? _isManipulating = null;
+        private IChannel<Unit>? _onManipulationStart = null;
+        private IChannel<Unit>? _onManipulationEnd = null;
+        private IChannel<Unit>? _onManipulationCancel = null;
+        private readonly GestureBracket _bracket = new();
         private SelectionMode _mode = SelectionMode.Multi;
         private bool _marqueeEnabled = true;
         private bool _enabled = true;
@@ -120,6 +132,53 @@ namespace VL.Fu.Behaviors
             CancelMarquee();
             _marqueeRect = marqueeRect;
         }
+
+        /// <summary>
+        /// True while the selected items are moved or transformed as a group, from the start of the gesture until every item
+        /// wrote its last or restored value.
+        /// </summary>
+        public IChannel<bool>? IsManipulating => _isManipulating;
+
+        /// <summary>
+        /// Connects the channel that receives whether the group is manipulated. A group move that runs already closes on
+        /// the channels it opened on.
+        /// </summary>
+        [Fragment(Order = PinOrder.Behavior)]
+        public void SetIsManipulating(IChannel<bool>? isManipulating) => _isManipulating = isManipulating;
+
+        /// <summary>
+        /// Fires when a group move starts, after <see cref="IsManipulating"/> turned true and before any item writes a value.
+        /// </summary>
+        public IChannel<Unit>? OnManipulationStart => _onManipulationStart;
+
+        /// <summary>
+        /// Connects the channel that fires when a group move starts.
+        /// </summary>
+        [Fragment(Order = PinOrder.Behavior)]
+        public void SetOnManipulationStart(IChannel<Unit>? onManipulationStart) => _onManipulationStart = onManipulationStart;
+
+        /// <summary>
+        /// Fires when a group move ends, after every item wrote its last value and <see cref="IsManipulating"/> turned false.
+        /// </summary>
+        public IChannel<Unit>? OnManipulationEnd => _onManipulationEnd;
+
+        /// <summary>
+        /// Connects the channel that fires when a group move ends. A group move that runs already fires the previous channel.
+        /// </summary>
+        [Fragment(Order = PinOrder.Behavior)]
+        public void SetOnManipulationEnd(IChannel<Unit>? onManipulationEnd) => _onManipulationEnd = onManipulationEnd;
+
+        /// <summary>
+        /// Fires when a group move is cancelled, after every item wrote back its value at the start and
+        /// <see cref="IsManipulating"/> turned false.
+        /// </summary>
+        public IChannel<Unit>? OnManipulationCancel => _onManipulationCancel;
+
+        /// <summary>
+        /// Connects the channel that fires when a group move is cancelled. A group move that runs already fires the previous channel.
+        /// </summary>
+        [Fragment(Order = PinOrder.Behavior)]
+        public void SetOnManipulationCancel(IChannel<Unit>? onManipulationCancel) => _onManipulationCancel = onManipulationCancel;
 
         public SelectionMode Mode => _mode;
 
@@ -341,6 +400,31 @@ namespace VL.Fu.Behaviors
         {
             if (ReferenceEquals(_group, transaction))
                 _group = null;
+        }
+
+        /// <summary>
+        /// <paramref name="transaction"/> begins: its bracket opens. A bracket still open belongs to a transaction that never
+        /// closed, because its driver lost the pointer, and closes as cancelled first.
+        /// </summary>
+        internal void OpenBracket(GroupTransaction transaction)
+        {
+            _bracket.Cancel();
+            _bracket.Open(transaction, _isManipulating, _onManipulationStart, _onManipulationEnd, _onManipulationCancel);
+        }
+
+        /// <summary>
+        /// Every member handled the last phase of <paramref name="transaction"/>: its bracket closes, unless a later transaction
+        /// took it over.
+        /// </summary>
+        internal void CloseBracket(GroupTransaction transaction, bool cancelled)
+        {
+            if (!ReferenceEquals(_bracket.Owner, transaction))
+                return;
+
+            if (cancelled)
+                _bracket.Cancel();
+            else
+                _bracket.End();
         }
 
         private static bool IsRunning(GroupTransaction transaction) =>

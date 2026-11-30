@@ -21,14 +21,15 @@ namespace VL.Fu.Behaviors
     /// <remarks>
     /// <para>
     /// When the pointer passes the threshold, the drag asks for the pointer. Only once that is granted, it publishes:
-    /// <see cref="IsDragging"/> turns true, <see cref="OnDragStart"/> fires and <see cref="Offset"/> follows the pointer.
+    /// <see cref="IsDragging"/> turns true, <see cref="OnDragStart"/> fires, and then <see cref="Offset"/> follows the pointer.
     /// A drag of an ancestor or a pinch can win the pointer instead, and then this drag publishes nothing.
     /// </para>
     /// <para>
     /// <see cref="Offset"/> is measured in the space of the node's parent as it was at the press, so it stays right while
-    /// the patch moves the node by it. It keeps its last value when the drag ends. When the drag is cancelled instead,
-    /// because another gesture took the pointer, the pointer was lost, or the behavior was disabled,
-    /// <see cref="Offset"/> returns to zero and <see cref="IsDragging"/> to false, and <see cref="OnDragEnd"/> doesn't fire.
+    /// the patch moves the node by it. When the drag ends, the last offset is written, then <see cref="IsDragging"/> turns false
+    /// and <see cref="OnDragEnd"/> fires. When the drag is cancelled instead, because another gesture took the pointer,
+    /// Esc was pressed, the pointer was lost, or the behavior was disabled, <see cref="Offset"/> returns to zero, then
+    /// <see cref="IsDragging"/> turns false and <see cref="OnDragCancel"/> fires; <see cref="OnDragEnd"/> doesn't.
     /// </para>
     /// </remarks>
     [ProcessNode(Name = "Draggable", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
@@ -40,7 +41,10 @@ namespace VL.Fu.Behaviors
         private IChannel<bool>? _isDragging = null;
         private IChannel<Unit>? _onDragStart = null;
         private IChannel<Unit>? _onDragEnd = null;
+        private IChannel<Unit>? _onDragCancel = null;
         private bool _enabled = true;
+
+        private readonly GestureBracket _bracket = new();
 
         private bool _granted = false;
         private int? _owedRelease = null;
@@ -121,6 +125,25 @@ namespace VL.Fu.Behaviors
 
             CancelDrag();
             _onDragEnd = onDragEnd;
+        }
+
+        /// <summary>
+        /// Fires when a drag is cancelled, after <see cref="Offset"/> returned to zero and <see cref="IsDragging"/> turned false.
+        /// </summary>
+        public IChannel<Unit>? OnDragCancel => _onDragCancel;
+
+        /// <summary>
+        /// Connects the channel that fires when a drag is cancelled. Changing it during a drag cancels the drag,
+        /// which fires the previous channel.
+        /// </summary>
+        [Fragment(Order = PinOrder.Behavior)]
+        public void SetOnDragCancel(IChannel<Unit>? onDragCancel)
+        {
+            if (ReferenceEquals(onDragCancel, _onDragCancel))
+                return;
+
+            CancelDrag();
+            _onDragCancel = onDragCancel;
         }
 
         /// <summary>
@@ -216,8 +239,7 @@ namespace VL.Fu.Behaviors
                 case DragPhase.Ended when _granted:
                     _granted = false;
                     _offset?.EnsureValue(drag.OffsetInParent);
-                    _isDragging?.EnsureValue(false);
-                    _onDragEnd?.EnsureValue(Unit.Default, force: true);
+                    _bracket.End();
                     return true;
                 default:
                     return false;
@@ -235,9 +257,8 @@ namespace VL.Fu.Behaviors
             }
 
             _granted = true;
+            _bracket.Open(this, _isDragging, _onDragStart, _onDragEnd, _onDragCancel);
             _offset?.EnsureValue(current.OffsetInParent);
-            _isDragging?.EnsureValue(true);
-            _onDragStart?.EnsureValue(Unit.Default, force: true);
             return true;
         }
 
@@ -264,7 +285,7 @@ namespace VL.Fu.Behaviors
         private void CancelDrag() => Reset(owesRelease: true);
 
         /// <summary>
-        /// Returns to idle. A drag that published writes its idle facts (B7): zero offset, not dragging, no end.
+        /// Returns to idle. A drag that published writes its idle facts (B7): zero offset, then not dragging and the cancel.
         /// </summary>
         private void Reset(bool owesRelease)
         {
@@ -274,7 +295,7 @@ namespace VL.Fu.Behaviors
                     _owedRelease = _drag.Current.PointerId;
 
                 _offset?.EnsureValue(Vector2.Zero);
-                _isDragging?.EnsureValue(false);
+                _bracket.Cancel();
             }
 
             _granted = false;

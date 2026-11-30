@@ -1,3 +1,4 @@
+using SkiaSharp;
 using Stride.Core.Mathematics;
 using VL.Core;
 using VL.Fu.Core.Interaction;
@@ -26,6 +27,8 @@ namespace VL.Fu.Tests.Behaviors
                 : base(null!) { }
 
             public YGNode* Native => Handle;
+
+            public SKMatrix Local => LocalTransformation;
         }
 
         private static readonly Vector2 Area = new(100, 100);
@@ -83,6 +86,30 @@ namespace VL.Fu.Tests.Behaviors
             node.Native->SetOverflow(YGOverflow.Hidden);
             node.Native->SetBorder(YGEdge.All, border);
             Root.CalculateLayout();
+        }
+
+        /// <summary>
+        /// Places <paramref name="node"/> at <paramref name="position"/> in its parent, as a patch applies a <c>Movable</c>'s position,
+        /// and lays the scene out again.
+        /// </summary>
+        public void MoveTo(Node node, Vector2 position)
+        {
+            node.Native->SetPosition(YGEdge.Left, position.X);
+            node.Native->SetPosition(YGEdge.Top, position.Y);
+            Root.CalculateLayout();
+        }
+
+        /// <summary>
+        /// Where <paramref name="point"/>, in the space of <paramref name="node"/>, is in the window: through the node's and every
+        /// ancestor's position and transformation.
+        /// </summary>
+        public static Vector2 ToWindow(Node node, Vector2 point)
+        {
+            var mapped = new SKPoint(point.X, point.Y);
+            for (Node? current = node; current is not null; current = current.Parent)
+                mapped = current.Local.MapPoint(mapped);
+
+            return new Vector2(mapped.X, mapped.Y);
         }
 
         public bool Notify(INotification notification) => Root.Notify(notification, CallerInfo.Default);
@@ -176,6 +203,47 @@ namespace VL.Fu.Tests.Behaviors
         {
             _subscription.Dispose();
             Channel.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Real VL channels whose writes all go into one list, in the order they happen, for checking the order across channels.
+    /// An entry is the channel's name, followed by the value unless it is a bang.
+    /// </summary>
+    internal sealed class ChannelLog : IDisposable
+    {
+        private readonly List<IDisposable> _owned = new();
+
+        public List<string> Entries { get; } = new();
+
+        /// <summary>
+        /// A channel that logs every value written into it as "<paramref name="name"/> value".
+        /// </summary>
+        public IChannel<T> Watch<T>(string name, T initial, Func<T, string>? format = null)
+        {
+            var channel = VL.Lib.Reactive.Channel.Create(initial);
+            _owned.Add(channel);
+            _owned.Add(channel.Subscribe(v => Entries.Add($"{name} {(format is null ? v?.ToString() : format(v))}")));
+            return channel;
+        }
+
+        /// <summary>
+        /// A channel that logs "<paramref name="name"/>" every time it fires.
+        /// </summary>
+        public IChannel<System.Reactive.Unit> Bang(string name)
+        {
+            var channel = VL.Lib.Reactive.Channel.Create(System.Reactive.Unit.Default);
+            _owned.Add(channel);
+            _owned.Add(channel.Subscribe(_ => Entries.Add(name)));
+            return channel;
+        }
+
+        public static string Format(Vector2 v) => $"{v.X:0.##},{v.Y:0.##}";
+
+        public void Dispose()
+        {
+            for (var i = _owned.Count - 1; i >= 0; i--)
+                _owned[i].Dispose();
         }
     }
 

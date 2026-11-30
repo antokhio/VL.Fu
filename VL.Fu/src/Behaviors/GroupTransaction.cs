@@ -94,10 +94,14 @@ namespace VL.Fu.Behaviors
         }
 
         /// <summary>
-        /// Lets the selected items join, as displayed nodes of the provider's subtree.
+        /// Opens the provider's bracket, then lets the selected items join, as displayed nodes of the provider's subtree.
+        /// The bracket opens before the members see the transaction, so before any of them writes a value.
         /// </summary>
-        internal void Begin(INotification notification) =>
+        internal void Begin(INotification notification)
+        {
+            _provider.OpenBracket(this);
             Send(notification, GroupPhase.Begin, SKMatrix.Identity, DeliveryClass.FanOut);
+        }
 
         /// <summary>
         /// Sends the change since the start of the gesture, in window pixels, to every member.
@@ -114,6 +118,7 @@ namespace VL.Fu.Behaviors
 
         /// <summary>
         /// Sends the last phase and frees the provider for the next transaction, even when the phase can't be sent.
+        /// The provider's bracket closes once the phase is delivered, so after every member wrote its last or restored value.
         /// </summary>
         private void Close(INotification notification, GroupPhase phase)
         {
@@ -123,6 +128,10 @@ namespace VL.Fu.Behaviors
             _closed = true;
             Send(notification, phase, SKMatrix.Identity, DeliveryClass.Control);
             _provider.EndGroup(this);
+
+            var cancelled = phase == GroupPhase.Cancel;
+            if (!notification.AfterDelivery(() => _provider.CloseBracket(this, cancelled)))
+                _provider.CloseBracket(this, cancelled);
         }
 
         // One pass into the provider's subtree per phase: members filter themselves, so a big selection costs one pass (D2).
