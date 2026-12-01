@@ -214,7 +214,7 @@ Helpers in `BehaviorScene.cs`:
   * Layout: a 100 × 100 `Root`; `Back` at (10, 10) and `Front` at (30, 30), both 40 × 40; `Child` at `Front`'s top-left corner, 10 × 10. So (35, 35) hits `Child`, (60, 60) `Front` and (15, 15) `Back`.
   * Input runs through the real dispatcher, so claims are requested, resolved, granted and cancelled as in a patch.
   * Input helpers: `Down`, `Move`, `Up`, `Wheel` (with modifiers), `HorizontalWheel`, `TouchDown`, `TouchMove`, `TouchUp`, `Escape`.
-  * Scene helpers: `Attach`, `Resize`, `AddChild`, `Clip`, and `Frame()`, which lays out and runs the root's render start (sweep, then the frame pass). `Claims` exposes the claims.
+  * Scene helpers: `Attach`, `Resize`, `AddChild`, `AddChildren`, `Clip`, and `Frame()`, which lays out and runs the root's render start (sweep, then the frame pass). `Claims` exposes the claims.
 * `Recorder<T>`: a real channel plus every value written into it. Equal `EnsureValue` writes show up once; fired events show up every time.
 * `Probe`: a behavior made of one function, for a competitor that only asks, processes or watches.
 * `ChannelLog`: channels (`Watch`, `Bang`) that all write into one ordered `Entries` list, for checking the order across channels, such as a bracket against its values. See `GestureBracketTests`.

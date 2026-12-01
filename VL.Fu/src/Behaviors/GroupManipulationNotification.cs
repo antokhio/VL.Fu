@@ -87,6 +87,12 @@ namespace VL.Fu.Behaviors
         public GroupPhase Phase => _phase;
 
         /// <summary>
+        /// For <see cref="GroupPhase.Apply"/>, the change since the start of the gesture, in window pixels.
+        /// The identity for the other phases.
+        /// </summary>
+        internal SKMatrix DeltaInWindow => _deltaInWindow;
+
+        /// <summary>
         /// Whether <paramref name="node"/> takes part in the manipulation that begins: its nearest provider is the transaction's,
         /// and an enabled <see cref="SelectableBehavior"/> on it reports it selected. False for every phase but <see cref="GroupPhase.Begin"/>,
         /// so an item selected later stays out.

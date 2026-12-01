@@ -232,7 +232,7 @@ Some behaviors need a turn after the patch has applied its values, with no input
 - `RunFrame` walks the displayed tree, parents before children and behaviors in pin order, and delivers each frame as a control pass along a snapshot of the path with `Direct` set to the receiver, so the node's layer, its other behaviors and its ancestors see nothing;
 - each frame is its own pass, and what it queues drains before the next frame, so writes go through the outbox as usual.
 
-Used by `CanvasProvider` framing (§8).
+Used by `CanvasProvider` framing (§8) and by `SelectionProvider`, which refreshes `SelectionBounds` each frame (§7.1).
 
 ---
 
@@ -418,6 +418,8 @@ The providers talk to their items through notifications instead of walks and int
 | `Selectable` finds its provider by walking up (S1) | Same: walk up from the pass node and find the nearest node with a `SelectionProvider` behavior |
 | The provider walks its subtree to clear or select (S3) | The provider dispatches `SelectionNotification(provider, action, target, rect, modifiers)` into its subtree as a request. `action` is `Clear`, `Replace`, `Add`, `Toggle` or `Marquee`. When the request reaches the provider, it sends `CollectItems` as a **query**; each `Selectable` whose nearest provider is `provider` offers its `IsSelected` channel, which also hides the items of nested providers (S3). The provider decides the change and writes the channels, every deselect before any select. A marquee keeps the outermost covered items (task 10b) |
 | The provider computes the bounds by walking the selected items (S8) | The provider sends `SelectionNotification(action = CollectBounds)` as a **query** (§4.3). Selected items add their box, mapped into provider space through the sender matrices, to the notification's accumulator (decided) |
+| — | The bounds are on time (task 14). The frame pass refreshes them after the patch applied its values, so a selection the patch writes or a move that ends shows up with that frame. During a group move the provider predicts them from each `Apply` of its own transaction, whoever drives it, and writes them with the items; the frame corrects the prediction (exact for translation and scale, a containing box with rotation). `SetBoundsSpace(Node \| Content)`: `Content` reports them in the space of the node's first child, a canvas's content, so the camera doesn't change them |
+| — | The marquee selects live (task 14). On each move it resolves against the selection at its start, deselects before it selects, and a cancel (Esc, a lost pointer, disabled) restores the start. The release writes nothing more. `MarqueeRect` stays in node space |
 | — | A selection holds one kind (task 10c). `Selectable.Kind` is an `object?` offered with the channel; null matches every kind. Shift and Ctrl don't select an item of another kind; a plain click replaces whatever the kind. A marquee keeps the outermost covered items of the current kind, otherwise those of the kind of the shallowest outermost item, and with Shift or Ctrl and a current kind, none |
 
 ### 7.2 Group manipulation: transactions (R8)

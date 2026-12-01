@@ -81,8 +81,12 @@ See O1. Recommended:
 | D1 | The frame delivery is targeted and opt-in (`IFrameReceiver`), not a broadcast, so VL layers and other behaviors never see `FrameNotification`. |
 | D2 | `RefreshBounds` keeps its place in `Notify`; the frame pass adds a refresh, it doesn't move it. |
 | D3 | During a group move the bounds are predicted from the delta and written with the items (§3); the frame pass corrects them. |
+| D4 | O1: A. The marquee selects live while dragging; a cancel restores the baseline. |
+| D5 | O3: A. `SetBoundsSpace(SelectionBoundsSpace space = Node)`, with `Node` or `Content`. |
 
 ## Open choices
+
+All decided: O1 A (D4), O2 B (see As built), O3 A (D5).
 
 **O1. Live marquee.**
 - **A (recommended).** Select live while dragging (§5): the items show their state as the marquee covers them; cancel restores the baseline.
@@ -126,7 +130,7 @@ See O1. Recommended:
 
 ## As built
 
-§1, the frame pass, was built first for [task-interaction-16](task-interaction-16-canvas-framing.md); §2–5 are still open, with O1 and O3 undecided.
+§1, the frame pass, was built first for [task-interaction-16](task-interaction-16-canvas-framing.md); §2–5 followed with O1 A and O3 A.
 
 - **O2: B.** `RunFrame` walks every displayed node each frame (`Interactive.CollectFrames`, reached through `INotificationRoot`); no receiver count. The render walks them anyway, and it is simpler. A count can be added later if it shows in a profile.
 - `Renderable.OnRenderingAsRoot` now receives the render's `CallerInfo`, which the frame passes run with. `Interactive` creates the dispatcher there if no notification has yet, so a request made before any input is still applied.
@@ -134,6 +138,17 @@ See O1. Recommended:
 - `RunFrame` collects all receivers first, then runs each frame as its own pass and drains the outbox after it. A receiver that starts wanting a frame during the pass gets it on the next frame.
 - `BehaviorScene.Frame()` lays the scene out and calls the root's `OnRenderingAsRoot` through a test hook; it doesn't apply channels, which the tests that need it do themselves.
 - `FramePassTests` (7): one frame per render, the node's space, `WantsFrame` false, a hidden ancestor, only the receiver, parents first, a dispatch from a frame delivered in that frame. The tooltip case is covered by the existing `Renderable` guard and its tests.
+
+§2–5, in `SelectionProvider`:
+
+- **§3 without a transaction callback.** The group phases are already dispatched into the provider's node, so `Notify` handles a `GroupManipulationNotification` of its own transaction before the enabled check: `Begin` keeps the bounds and the window mappings at the start, `Apply` writes the start bounds conjugated by `DeltaInWindow`, `Cancel` writes the start bounds back, `End` stops predicting. Every driver (the provider, an item's `Movable` or `Transformable`) is covered the same way. `GroupManipulationNotification` gained an internal `DeltaInWindow`.
+- While a prediction runs, the refresh at the top of `Notify` measures but doesn't write, so several moves within one frame never write the stale, measured box in between. The frame refresh always writes and corrects the prediction.
+- With rotation the prediction is the box of the rotated start box, which contains the measured one; the frame replaces it.
+- **§4.** `Content` maps through the first child's `LocalTransformation`, added to `IInteractionNode` for this. Without a first child, or with a singular transformation, there are no bounds. The press test that decides between a group move and a marquee uses the same mapping. `MarqueeRect` and the marquee area stay in node space; only `SelectionBounds` follows the space. An undefined value is warned about and ignored.
+- **§5.** The items are collected on every move, not once at the grant, so their bounds follow a camera that moves mid-drag. The baseline is keyed by node and keeps the state first seen, so an item found later in the drag joins it. The modifiers come from the latest sample, so Shift or Ctrl can change mid-drag. The release writes nothing more and no longer dispatches `SelectionAction.Marquee` (it stays in the enum and in `Resolve`). The baseline is restored without a pass, so the setters that cancel (`SetEnabled(false)`, `SetMarquee(false)`, `SetMode(Single)`, `SetMarqueeRect`) restore it too.
+- `SelectionTests`: the marquee test now asserts the selection mid-drag instead of on release. The other suites passed unchanged.
+- `BehaviorScene.AddChildren` creates several children at once.
+- `SelectionTimingTests` (20): §2 frame refresh and `WantsFrame`; §3 drag by an item and by the provider (the written sequence, no stale step), release, Esc, pinch scale, rotation; §4 node space follows the camera, content space doesn't, a press in content space, an undefined space; §5 live select and deselect, the write order, Shift, Ctrl, Esc, disable, and the bounds following the live selection.
 
 ## Risk
 

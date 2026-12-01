@@ -33,6 +33,24 @@ namespace VL.Fu.Behaviors
     }
 
     /// <summary>
+    /// The space a <see cref="SelectionProvider"/> reports <see cref="SelectionProvider.SelectionBounds"/> in.
+    /// </summary>
+    public enum SelectionBoundsSpace
+    {
+        /// <summary>
+        /// The provider node's own space. A camera that moves the items, like a <see cref="CanvasProvider"/> on the same node,
+        /// moves the bounds too.
+        /// </summary>
+        Node,
+
+        /// <summary>
+        /// The space of the provider node's first child, the content of a <see cref="CanvasProvider"/> on the same node.
+        /// The camera doesn't change the bounds, so a visual of them goes inside the content, or is mapped through the same view.
+        /// </summary>
+        Content,
+    }
+
+    /// <summary>
     /// Makes the node it is attached to a selection scope: the <see cref="SelectableBehavior"/> items below it select together,
     /// and its own background clears the selection on a click and draws a marquee on a drag.
     /// </summary>
@@ -45,9 +63,11 @@ namespace VL.Fu.Behaviors
     /// </para>
     /// <para>
     /// A drag on the background that starts outside <see cref="SelectionBounds"/> draws a marquee. It asks for the pointer when
-    /// it passes the threshold and, once granted, writes <see cref="MarqueeRect"/>. On release the outermost items the marquee fully
+    /// it passes the threshold and, once granted, writes <see cref="MarqueeRect"/>. While it is drawn, the outermost items it fully
     /// contains are selected: an item inside it hides the items below it that are inside too, in every mode. Shift adds them, Ctrl
-    /// flips them, and neither deselects anything else. <see cref="MarqueeRect"/> returns to no value. A cancelled marquee selects nothing.
+    /// flips them, and neither deselects anything else. Each move decides against the selection the marquee started from and writes
+    /// only what changed, every deselect before any select. On release <see cref="MarqueeRect"/> returns to no value and the
+    /// selection stays; a cancelled marquee writes back the selection it started from. <see cref="MarqueeRect"/> is always in this node's space.
     /// </para>
     /// <para>
     /// The selection holds one <see cref="SelectableBehavior.Kind"/>. A marquee keeps the outermost contained items of the selection's kind,
@@ -66,12 +86,15 @@ namespace VL.Fu.Behaviors
     /// then the end or cancel fires. A marquee isn't bracketed.
     /// </para>
     /// <para>
-    /// <see cref="SelectionBounds"/> is refreshed with every pointer input the provider receives and after every change it makes.
-    /// A change the patch makes through an item's channel shows up with the next pointer input.
+    /// <see cref="SelectionBounds"/> is measured on every frame, after the patch applied its values, and after every change the
+    /// provider makes, so a change the patch makes through an item's channel shows up with the next frame. While the group moves,
+    /// the bounds are moved with the items in the same delivery, so the patch reads both together; with a rotation they are the box
+    /// of the turned bounds until the frame measures them. In <see cref="SelectionBoundsSpace.Node"/> a camera that moves the
+    /// content shows in the bounds one frame later; in <see cref="SelectionBoundsSpace.Content"/> it doesn't change them.
     /// </para>
     /// </remarks>
     [ProcessNode(Name = "SelectionProvider (Behavior)", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
-    public sealed class SelectionProvider : NodeBase, IBehavior
+    public sealed class SelectionProvider : NodeBase, IBehavior, IFrameReceiver
     {
         private readonly ClickGestureRecognizer _click = new();
         private readonly DragGestureRecognizer _drag = new();
@@ -85,6 +108,7 @@ namespace VL.Fu.Behaviors
         private readonly GestureBracket _bracket = new();
         private SelectionMode _mode = SelectionMode.Multi;
         private bool _marqueeEnabled = true;
+        private SelectionBoundsSpace _boundsSpace = SelectionBoundsSpace.Node;
         private bool _enabled = true;
 
         private bool _granted = false;
@@ -101,17 +125,26 @@ namespace VL.Fu.Behaviors
         private GroupTransaction? _drive = null;
         private GroupTransaction? _owedGroupCancel = null;
 
+        private Keys _lastModifiers = Keys.None;
+        private readonly List<BaselineEntry> _baseline = new();
+        private readonly Dictionary<object, int> _baselineIndex = new(ReferenceEqualityComparer.Instance);
+
+        private GroupTransaction? _predicted = null;
+        private RectangleF _boundsAtStart;
+        private SKMatrix _windowToBoundsAtStart = SKMatrix.Identity;
+        private SKMatrix _boundsToWindowAtStart = SKMatrix.Identity;
+
         [Fragment]
         public SelectionProvider([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
             : base(nodeContext) { }
 
         /// <summary>
-        /// The bounds of the selected items in this node's space, or no value while nothing is selected.
+        /// The bounds of the selected items in the space <see cref="BoundsSpace"/> names, or no value while nothing is selected.
         /// </summary>
         public IChannel<Optional<RectangleF>>? SelectionBounds => _selectionBounds;
 
         /// <summary>
-        /// Connects the channel that receives the selection bounds. They are written with the next pointer input or selection change.
+        /// Connects the channel that receives the selection bounds. They are written with the next frame or selection change.
         /// </summary>
         [Fragment(Order = PinOrder.Behavior)]
         public void SetSelectionBounds(IChannel<Optional<RectangleF>>? selectionBounds)
@@ -120,6 +153,30 @@ namespace VL.Fu.Behaviors
                 return;
 
             _selectionBounds = selectionBounds;
+        }
+
+        public SelectionBoundsSpace BoundsSpace => _boundsSpace;
+
+        /// <summary>
+        /// Sets the space <see cref="SelectionBounds"/> is reported in. In <see cref="SelectionBoundsSpace.Content"/>, the space of
+        /// this node's first child, a camera that moves the content doesn't change the bounds. They are written in the new space
+        /// with the next frame.
+        /// </summary>
+        [Fragment(Order = PinOrder.Behavior)]
+        public void SetBoundsSpace(SelectionBoundsSpace space = SelectionBoundsSpace.Node)
+        {
+            if (space == _boundsSpace)
+                return;
+
+            if (!Enum.IsDefined(space))
+            {
+                this.LogWarning($"BoundsSpace can't be {space}. It is ignored.");
+                return;
+            }
+
+            // Bounds predicted in the old space would be written into the new one.
+            _predicted = null;
+            _boundsSpace = space;
         }
 
         /// <summary>
@@ -270,15 +327,27 @@ namespace VL.Fu.Behaviors
             _enabled = enabled;
         }
 
+        bool IFrameReceiver.WantsFrame => _enabled && _selectionBounds is not null;
+
         public bool Notify(INotification notification, CallerInfo caller)
         {
             ReleaseOwedClaim(notification);
+
+            // A group move closes with its end or cancel even when the provider was disabled in between.
+            if (notification is GroupManipulationNotification group && ReferenceEquals(group.Transaction.Provider, this))
+            {
+                PredictBounds(group);
+                return false;
+            }
 
             if (!_enabled)
                 return false;
 
             switch (notification)
             {
+                case FrameNotification:
+                    RefreshBounds(notification);
+                    return false;
                 case SelectionNotification selection:
                     if (ReferenceEquals(selection.Provider, this) && selection.Action is not (SelectionAction.CollectBounds or SelectionAction.CollectItems))
                     {
@@ -300,8 +369,10 @@ namespace VL.Fu.Behaviors
             if (isDown && TakeItemPress(in sample))
                 return false;
 
-            var bounds = RefreshBounds(notification);
+            // While a group moves, the bounds written are the predicted ones; the measured ones are a step behind.
+            var bounds = RefreshBounds(notification, write: _predicted is null);
             _lastInWindow = sample.PositionInWindow;
+            _lastModifiers = sample.Modifiers;
 
             var click = _click.Process(in sample);
             if (click.Phase == ClickPhase.Clicked)
@@ -315,7 +386,7 @@ namespace VL.Fu.Behaviors
             if (isDown && _drag.Current.Phase == DragPhase.Idle)
             {
                 // Whether the drag moves the selection or draws a marquee is decided at the press.
-                _groupDrag = IsInside(in sample, bounds);
+                _groupDrag = IsInside(notification, in sample, bounds);
                 if (!_groupDrag && !CanStartMarquee(in sample))
                     return false;
             }
@@ -338,6 +409,7 @@ namespace VL.Fu.Behaviors
                     return true;
                 case DragPhase.Moved when _granted:
                     _marqueeRect?.EnsureValue(new Optional<RectangleF>(CurrentMarquee()));
+                    UpdateMarquee(notification);
                     return true;
                 case DragPhase.Ended when _granted && _groupDrag:
                     _granted = false;
@@ -349,12 +421,10 @@ namespace VL.Fu.Behaviors
                     }
                     return true;
                 case DragPhase.Ended when _granted:
-                    var area = CurrentMarquee();
                     _granted = false;
+                    UpdateMarquee(notification);
+                    ForgetBaseline();
                     _marqueeRect?.EnsureValue(default);
-                    notification.Dispatch(
-                        new SelectionNotification(this, SelectionAction.Marquee, null, area, sample.WindowToNode, sample.Modifiers)
-                    );
                     return true;
                 default:
                     return false;
@@ -499,8 +569,10 @@ namespace VL.Fu.Behaviors
         private bool CanStartMarquee(in PointerSample sample) =>
             _marqueeEnabled && _mode == SelectionMode.Multi && sample.WindowToNode is not null;
 
-        private static bool IsInside(in PointerSample sample, RectangleF? bounds) =>
-            bounds is { } b && sample.TryGetPositionInNode(out var position) && b.Contains(position);
+        private bool IsInside(INotification notification, in PointerSample sample, RectangleF? bounds) =>
+            bounds is { } b
+            && TryGetWindowToBounds(notification, out var windowToBounds)
+            && b.Contains(GestureMath.Map(in windowToBounds, sample.PositionInWindow));
 
         /// <summary>
         /// How far the pointer moved since the press, as a translation in window pixels.
@@ -523,11 +595,7 @@ namespace VL.Fu.Behaviors
             if (InteractionPass.Current is not { IsQuery: false })
                 return;
 
-            var windowToNode = (via.Sender as FuNotificationSender)?.WindowToNodeMatrix;
-            var query = new SelectionNotification(this, SelectionAction.CollectItems, null, default, windowToNode, modifiers);
-            via.Query(query);
-
-            var items = query.CollectedItems;
+            var items = CollectItems(via, modifiers);
             SelectionResolver.Link(items);
             var writes = SelectionResolver.Resolve(action, modifiers, target, area, items);
             foreach (var i in writes.Deselect)
@@ -537,21 +605,195 @@ namespace VL.Fu.Behaviors
         }
 
         /// <summary>
-        /// Asks the items for their bounds and writes them to <see cref="SelectionBounds"/>. Returns them for the press to test.
+        /// Asks the items through <paramref name="via"/> for their channels, with their bounds in this node's space.
         /// </summary>
-        private RectangleF? RefreshBounds(INotification notification)
+        private IReadOnlyList<SelectionItem> CollectItems(INotification via, Keys modifiers)
+        {
+            var windowToNode = (via.Sender as FuNotificationSender)?.WindowToNodeMatrix;
+            var query = new SelectionNotification(this, SelectionAction.CollectItems, null, default, windowToNode, modifiers);
+            via.Query(query);
+            return query.CollectedItems;
+        }
+
+        /// <summary>
+        /// Asks the items for their bounds in <see cref="BoundsSpace"/> and, with <paramref name="write"/>, writes them to
+        /// <see cref="SelectionBounds"/>. Returns them for the press to test.
+        /// </summary>
+        private RectangleF? RefreshBounds(INotification notification, bool write = true)
         {
             if (InteractionPass.Current is not { IsQuery: false })
                 return null;
 
-            var windowToNode = (notification.Sender as FuNotificationSender)?.WindowToNodeMatrix;
-            var modifiers = (notification as NotificationBase)?.ModifierKeys ?? Keys.None;
-            var query = new SelectionNotification(this, SelectionAction.CollectBounds, null, default, windowToNode, modifiers);
-            notification.Query(query);
+            RectangleF? bounds = null;
+            if (TryGetWindowToBounds(notification, out var windowToBounds))
+            {
+                var modifiers = (notification as NotificationBase)?.ModifierKeys ?? Keys.None;
+                var query = new SelectionNotification(this, SelectionAction.CollectBounds, null, default, windowToBounds, modifiers);
+                notification.Query(query);
+                bounds = query.CollectedBounds;
+            }
 
-            var bounds = query.CollectedBounds;
-            _selectionBounds?.EnsureValue(bounds is { } b ? new Optional<RectangleF>(b) : default);
+            if (write)
+                WriteBounds(bounds);
+
             return bounds;
+        }
+
+        private void WriteBounds(RectangleF? bounds) =>
+            _selectionBounds?.EnsureValue(bounds is { } b ? new Optional<RectangleF>(b) : default);
+
+        /// <summary>
+        /// Maps window pixels into <see cref="BoundsSpace"/>, as seen by this node receiving <paramref name="notification"/>.
+        /// False while that space is scaled to zero, or there is no content for <see cref="SelectionBoundsSpace.Content"/>.
+        /// </summary>
+        private bool TryGetWindowToBounds(INotification notification, out SKMatrix windowToBounds)
+        {
+            windowToBounds = SKMatrix.Identity;
+            if (notification.Sender is not FuNotificationSender { WindowToNodeMatrix: { } windowToNode, Node: var node })
+                return false;
+
+            if (_boundsSpace == SelectionBoundsSpace.Node)
+            {
+                windowToBounds = windowToNode;
+                return true;
+            }
+
+            var children = node.Children;
+            if (
+                children.Count == 0
+                || children[0] is not IInteractionNode content
+                || !content.LocalTransformation.TryInvert(out var nodeToContent)
+            )
+                return false;
+
+            windowToBounds = nodeToContent.PreConcat(windowToNode);
+            return true;
+        }
+
+        /// <summary>
+        /// Keeps <see cref="SelectionBounds"/> on time while the group moves (task 14 §3). At the start it measures the bounds;
+        /// with each step it writes them moved by the step's delta, in the delivery the items write their values in; on a cancel
+        /// it writes back the bounds at the start. The frame refresh replaces them with the measured ones.
+        /// </summary>
+        private void PredictBounds(GroupManipulationNotification group)
+        {
+            var transaction = group.Transaction;
+            switch (group.Phase)
+            {
+                case GroupPhase.Begin:
+                    _predicted = null;
+                    if (
+                        _selectionBounds is not null
+                        && TryGetWindowToBounds(group, out var windowToBounds)
+                        && windowToBounds.TryInvert(out var boundsToWindow)
+                        && RefreshBounds(group) is { } bounds
+                    )
+                    {
+                        _predicted = transaction;
+                        _boundsAtStart = bounds;
+                        _windowToBoundsAtStart = windowToBounds;
+                        _boundsToWindowAtStart = boundsToWindow;
+                    }
+                    return;
+                case GroupPhase.Apply when ReferenceEquals(_predicted, transaction):
+                    var delta = GestureMath.Conjugate(group.DeltaInWindow, in _windowToBoundsAtStart, in _boundsToWindowAtStart);
+                    var moved = delta.MapRect(SKRect.Create(_boundsAtStart.X, _boundsAtStart.Y, _boundsAtStart.Width, _boundsAtStart.Height));
+                    WriteBounds(new RectangleF(moved.Left, moved.Top, moved.Width, moved.Height));
+                    return;
+                case GroupPhase.Cancel when ReferenceEquals(_predicted, transaction):
+                    _predicted = null;
+                    WriteBounds(_boundsAtStart);
+                    return;
+                case GroupPhase.End when ReferenceEquals(_predicted, transaction):
+                    _predicted = null;
+                    return;
+            }
+        }
+
+        /// <summary>
+        /// Selects what the marquee covers now (task 14 §5). The items are collected again, so their bounds follow a camera that
+        /// moved; each is decided from the state it had when the marquee first saw it, and only the items whose state differs
+        /// from what they show are written, every deselect before any select. <paramref name="via"/> is a notification this node receives.
+        /// </summary>
+        private void UpdateMarquee(INotification via)
+        {
+            if (InteractionPass.Current is not { IsQuery: false })
+                return;
+
+            var items = CollectItems(via, _lastModifiers);
+            var baseline = new SelectionItem[items.Count];
+            for (var i = 0; i < items.Count; i++)
+            {
+                var item = items[i];
+                if (!_baselineIndex.TryGetValue(item.Node, out var index))
+                {
+                    index = _baseline.Count;
+                    _baselineIndex.Add(item.Node, index);
+                    _baseline.Add(new BaselineEntry(item.IsSelected, item.Selected));
+                }
+
+                baseline[i] = item with { Selected = _baseline[index].Selected };
+            }
+
+            SelectionResolver.Link(baseline);
+            var writes = SelectionResolver.Resolve(SelectionAction.Marquee, _lastModifiers, null, CurrentMarquee(), baseline);
+
+            var target = new bool[items.Count];
+            for (var i = 0; i < items.Count; i++)
+                target[i] = baseline[i].Selected;
+            foreach (var i in writes.Deselect)
+                target[i] = false;
+            foreach (var i in writes.Select)
+                target[i] = true;
+
+            var changed = false;
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (items[i].Selected && !target[i])
+                {
+                    items[i].IsSelected?.EnsureValue(false);
+                    changed = true;
+                }
+            }
+
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (!items[i].Selected && target[i])
+                {
+                    items[i].IsSelected?.EnsureValue(true);
+                    changed = true;
+                }
+            }
+
+            if (changed)
+                RefreshBounds(via);
+        }
+
+        /// <summary>
+        /// Writes back the selection a cancelled marquee started from, every deselect before any select. Needs no delivery,
+        /// so a setter can cancel too.
+        /// </summary>
+        private void RestoreBaseline()
+        {
+            foreach (var entry in _baseline)
+            {
+                if (!entry.Selected && entry.IsSelected is { Value: true } channel)
+                    channel.EnsureValue(false);
+            }
+
+            foreach (var entry in _baseline)
+            {
+                if (entry.Selected && entry.IsSelected is { Value: false } channel)
+                    channel.EnsureValue(true);
+            }
+
+            ForgetBaseline();
+        }
+
+        private void ForgetBaseline()
+        {
+            _baseline.Clear();
+            _baselineIndex.Clear();
         }
 
         private RectangleF CurrentMarquee()
@@ -597,7 +839,9 @@ namespace VL.Fu.Behaviors
             }
 
             _granted = true;
+            ForgetBaseline();
             _marqueeRect?.EnsureValue(new Optional<RectangleF>(CurrentMarquee()));
+            UpdateMarquee(capture);
             return true;
         }
 
@@ -656,7 +900,10 @@ namespace VL.Fu.Behaviors
                 }
                 else if (!_groupDrag)
                 {
+                    RestoreBaseline();
                     _marqueeRect?.EnsureValue(default);
+                    if (notification is not null)
+                        RefreshBounds(notification, write: _predicted is null);
                 }
             }
 
@@ -678,5 +925,10 @@ namespace VL.Fu.Behaviors
 
             notification.ReleasePointerCapture(this);
         }
+
+        /// <summary>
+        /// An item's channel and whether it was selected when the marquee first saw it.
+        /// </summary>
+        private readonly record struct BaselineEntry(IChannel<bool>? IsSelected, bool Selected);
     }
 }

@@ -135,6 +135,8 @@ namespace VL.Fu.Core.Interaction
 
         RectangleF IInteractionNode.BoxInParent => BoxInParent;
 
+        SKMatrix IInteractionNode.LocalTransformation => LocalTransformation;
+
         RectangleF? IInteractionNode.ClipArea => ClipArea;
 
         /// <summary>

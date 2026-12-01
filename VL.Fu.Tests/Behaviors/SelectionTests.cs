@@ -210,7 +210,8 @@ namespace VL.Fu.Tests.Behaviors
             s.Scene.Move(20, 20);
             s.Scene.Move(55, 55);
             Assert.AreEqual(new RectangleF(5, 5, 50, 50), s.Marquee.Value.Value);
-            Assert.IsTrue(s.Front.Value, "The marquee selects on release.");
+            Assert.IsTrue(s.Back.Value, "The marquee selects while it is drawn.");
+            Assert.IsFalse(s.Front.Value);
 
             Assert.IsTrue(s.Scene.Up(55, 55));
             Assert.IsTrue(s.Back.Value);

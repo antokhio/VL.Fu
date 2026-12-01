@@ -79,7 +79,7 @@ namespace VL.Fu.Behaviors
         /// <param name="action">What the items do.</param>
         /// <param name="target">The item node for <see cref="SelectionAction.Replace"/>, <see cref="SelectionAction.Add"/> and <see cref="SelectionAction.Toggle"/>.</param>
         /// <param name="area">The marquee area in the provider's space, for <see cref="SelectionAction.Marquee"/>.</param>
-        /// <param name="windowToProvider">Maps window pixels into the provider's space, for the item bounds.</param>
+        /// <param name="windowToProvider">Maps window pixels into the space the provider collects bounds in: its node's, or its content's for <see cref="SelectionAction.CollectBounds"/>.</param>
         /// <param name="modifierKeys">The modifier keys of the input that caused it.</param>
         internal SelectionNotification(
             SelectionProvider provider,
@@ -159,7 +159,8 @@ namespace VL.Fu.Behaviors
 
         /// <summary>
         /// The box of the node receiving this notification, from its top-left corner to its layout size, as axis-aligned bounds
-        /// in the provider's node space (S8). False while the node or the provider is scaled to zero.
+        /// in the space the provider asks for (S8): its node's, or its content's with <see cref="SelectionBoundsSpace.Content"/>.
+        /// False while the node or that space is scaled to zero.
         /// </summary>
         public bool TryGetItemBounds(out RectangleF bounds)
         {
@@ -179,7 +180,7 @@ namespace VL.Fu.Behaviors
         }
 
         /// <summary>
-        /// Adds <paramref name="bounds"/>, in the provider's node space, to the selection bounds the provider collects.
+        /// Adds <paramref name="bounds"/>, in the space <see cref="TryGetItemBounds"/> uses, to the selection bounds the provider collects.
         /// Only <see cref="SelectionAction.CollectBounds"/> collects; for the other actions, and for bounds that aren't finite, it does nothing.
         /// </summary>
         public void IncludeBounds(RectangleF bounds) => _bounds?.Include(bounds);

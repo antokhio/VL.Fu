@@ -24,6 +24,11 @@ namespace VL.Fu.Core.Interaction
         RectangleF BoxInParent { get; }
 
         /// <summary>
+        /// Maps the node's own space into its parent's: its position, then its transformation about its pivot.
+        /// </summary>
+        SKMatrix LocalTransformation { get; }
+
+        /// <summary>
         /// The area the node's children are clipped to, in its own space: its padding box.
         /// Null when it wasn't laid out yet or its overflow is visible.
         /// </summary>
