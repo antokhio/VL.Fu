@@ -447,11 +447,16 @@ Without a fixed set of members, items would get an `Apply` without a `Begin`, or
 - the wheel arrives through the normal hit path, so items inside the canvas that consume the wheel (a scroll view) win, because they are deeper;
 - a pan requests a `Drag` claim and a zoom pinch requests a `Pinch` claim, like any other behavior.
 
+Limits ([task-interaction-13](../tasks/task-interaction-13-canvas-limits-fit.md)):
+- `SetZoom(zoomMin, zoomMax, wheelStep)` limits the absolute scale;
+- `SetPanLimit` takes an optional area in the content's space; gestures keep the visible area inside it, and centre it on an axis where it is smaller;
+- a `View` the patch writes outside either limit is kept, and gestures only move it back.
+
 ### 8.1 Context menu
 
 `ContextMenuProvider` ([task-interaction-15](../tasks/task-interaction-15-context-menu.md)) fills the right click without a drag that C4 reserved:
 - a click recognizer with the right button; a pan claim cancels it, so it coexists with the canvas on the same node;
-- the press updates the `SelectionProvider` on the same node, Explorer style; the release writes a `ContextMenuRequest` (window pixels, node space, scaling) and is processed, so the innermost provider wins.
+- at the click, an unselected item becomes the only selection of the `SelectionProvider` on the same node, synchronously, then the release writes a `ContextMenuRequest` (window pixels, node space, scaling) and is processed, so the innermost provider wins. The press and the background change nothing, so a right-drag pan keeps the selection.
 
 ---
 

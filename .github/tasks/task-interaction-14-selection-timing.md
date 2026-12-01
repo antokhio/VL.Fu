@@ -5,7 +5,7 @@ Source: canvas patch evaluation (session notes). Three issues the user reported:
 2. the selection bounds move after a drag finishes;
 3. the selection bounds lag one frame behind the camera.
 
-Depends on: [task-interaction-07](task-interaction-07-selection.md), [10b](task-interaction-10b-hierarchical-marquee.md). Provides the frame pass that [task-interaction-13](task-interaction-13-canvas-limits-fit.md) uses.
+Depends on: [task-interaction-07](task-interaction-07-selection.md), [10b](task-interaction-10b-hierarchical-marquee.md). Provides the frame pass that the deferred fit of [task-interaction-13](task-interaction-13-canvas-limits-fit.md) would use.
 
 ## Findings
 

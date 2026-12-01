@@ -460,19 +460,29 @@ namespace VL.Fu.Behaviors
 
         /// <summary>
         /// Sends <paramref name="action"/> about <paramref name="target"/> into the subtree of <paramref name="providerNode"/>,
-        /// on behalf of the behavior receiving <paramref name="notification"/>. <see cref="SelectionAction.Clear"/> has no target.
+        /// on behalf of the item receiving <paramref name="notification"/>.
         /// </summary>
         internal void Send(
             INotification notification,
             IInteractive providerNode,
             SelectionAction action,
-            IInteractive? target,
+            IInteractive target,
             Keys modifiers
         ) =>
             notification.DispatchInto(
                 providerNode,
                 new SelectionNotification(this, action, target, default, null, modifiers)
             );
+
+        /// <summary>
+        /// Makes <paramref name="target"/> the only selected item now, inside the running delivery, so whatever is written after
+        /// this call sees the new selection. <paramref name="notification"/> must be one this provider's node is receiving.
+        /// </summary>
+        internal void ReplaceNow(INotification notification, IInteractive target, Keys modifiers)
+        {
+            Resolve(notification, SelectionAction.Replace, modifiers, target, default);
+            RefreshBounds(notification);
+        }
 
         /// <summary>
         /// Whether this press is the one an item noted. Any press consumes the note, so one the provider never saw doesn't linger.
@@ -502,18 +512,24 @@ namespace VL.Fu.Behaviors
         /// Decides <paramref name="request"/> from what the items offer and writes their channels: every deselect, then every select,
         /// each in the order the items offered (task 10b).
         /// </summary>
-        private void Resolve(SelectionNotification request)
+        private void Resolve(SelectionNotification request) =>
+            Resolve(request, request.Action, request.ModifierKeys, request.Target, request.Area);
+
+        /// <summary>
+        /// Collects the items through <paramref name="via"/>, a notification this provider's node is receiving, and writes the change.
+        /// </summary>
+        private void Resolve(INotification via, SelectionAction action, Keys modifiers, IInteractive? target, RectangleF area)
         {
             if (InteractionPass.Current is not { IsQuery: false })
                 return;
 
-            var windowToNode = (request.Sender as FuNotificationSender)?.WindowToNodeMatrix;
-            var query = new SelectionNotification(this, SelectionAction.CollectItems, null, default, windowToNode, request.ModifierKeys);
-            request.Query(query);
+            var windowToNode = (via.Sender as FuNotificationSender)?.WindowToNodeMatrix;
+            var query = new SelectionNotification(this, SelectionAction.CollectItems, null, default, windowToNode, modifiers);
+            via.Query(query);
 
             var items = query.CollectedItems;
             SelectionResolver.Link(items);
-            var writes = SelectionResolver.Resolve(request.Action, request.ModifierKeys, request.Target, request.Area, items);
+            var writes = SelectionResolver.Resolve(action, modifiers, target, area, items);
             foreach (var i in writes.Deselect)
                 items[i].IsSelected?.EnsureValue(false);
             foreach (var i in writes.Select)

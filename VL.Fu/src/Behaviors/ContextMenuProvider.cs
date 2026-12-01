@@ -23,9 +23,10 @@ namespace VL.Fu.Behaviors
     /// A drag cancels it, so a right-drag pan of a <see cref="CanvasProvider"/> on the same node still works.
     /// </para>
     /// <para>
-    /// With <see cref="SelectFirst"/> on, a <see cref="SelectionProvider"/> on the same node is updated at the press, as in Explorer:
-    /// an unselected item under the pointer becomes the only selected one, a selected item keeps the selection, and the background
-    /// clears it. Modifier keys don't add or toggle. Items of a nested selection provider are left alone.
+    /// With <see cref="SelectFirst"/> on, a click on an unselected item makes it the only selected one in the
+    /// <see cref="SelectionProvider"/> on the same node before the request is written, so the menu sees the new selection.
+    /// A selected item keeps the selection, and the background leaves it as it is. Nothing changes at the press, so a
+    /// right-drag pan doesn't touch the selection. Modifier keys don't add or toggle. Items of a nested selection provider are left alone.
     /// </para>
     /// <para>
     /// <see cref="ContextMenuRequest.PositionInWindow"/> is in window pixels, which is what VL.Avalonia takes for its overlay.
@@ -90,7 +91,7 @@ namespace VL.Fu.Behaviors
         }
 
         /// <summary>
-        /// Whether the press updates the selection of a <see cref="SelectionProvider"/> on the same node before the menu opens.
+        /// Whether a click on an unselected item selects it in the <see cref="SelectionProvider"/> on the same node before the request.
         /// </summary>
         public bool SelectFirst => _selectFirst;
 
@@ -135,18 +136,14 @@ namespace VL.Fu.Behaviors
                 return false;
 
             var click = _click.Process(in sample);
-            switch (click.Phase)
-            {
-                case ClickPhase.Pressed:
-                    if (_selectFirst)
-                        Select(notification, in sample);
-                    return false;
-                case ClickPhase.Clicked:
-                    Request(in sample);
-                    return true;
-                default:
-                    return false;
-            }
+            if (click.Phase != ClickPhase.Clicked)
+                return false;
+
+            if (_selectFirst)
+                Select(notification, in sample);
+
+            Request(in sample);
+            return true;
         }
 
         private void Request(in PointerSample sample)
@@ -161,8 +158,8 @@ namespace VL.Fu.Behaviors
         }
 
         /// <summary>
-        /// Selects the item under the pointer unless it is selected already, or clears the selection on the background.
-        /// The item is the deepest node on the hit path, below this node, with an enabled <see cref="SelectableBehavior"/>.
+        /// Selects the item under the pointer unless it is selected already. The item is the deepest node on the hit path,
+        /// below this node, with an enabled <see cref="SelectableBehavior"/>. The background leaves the selection as it is.
         /// </summary>
         private static void Select(INotification notification, in PointerSample sample)
         {
@@ -186,11 +183,9 @@ namespace VL.Fu.Behaviors
                     && ReferenceEquals(itemProvider, provider)
                     && !SelectableBehavior.IsSelectedOn(item)
                 )
-                    provider.Send(notification, node, SelectionAction.Replace, item, sample.Modifiers);
+                    provider.ReplaceNow(notification, item, sample.Modifiers);
                 return;
             }
-
-            provider.Send(notification, node, SelectionAction.Clear, null, sample.Modifiers);
         }
 
         private static bool TryGetSelectionProvider(IInteractive node, out SelectionProvider provider)

@@ -4,6 +4,7 @@ using VL.Core;
 using VL.Core.Import;
 using VL.Fu.Core.Base;
 using VL.Fu.Core.Constants;
+using VL.Fu.Core.Extensions;
 using VL.Fu.Core.Interaction;
 using VL.Fu.Core.Interaction.Recognizers;
 using VL.Lib.IO;
@@ -26,8 +27,9 @@ namespace VL.Fu.Behaviors
     /// (−1, −1), so that pivot doesn't move when the content grows.
     /// </para>
     /// <para>
-    /// The view only scales and translates, and the scale stays between the limits of <see cref="SetZoom"/>. A view set outside
-    /// the limits stays where it is and can only move back towards them. The wheel bubbles from the node under the cursor,
+    /// The view only scales and translates, and the scale stays between the limits of <see cref="SetZoom"/>. With a
+    /// <see cref="PanLimit"/> the visible area stays inside that area of the content, which is centered where it is smaller.
+    /// A view set outside the limits stays where it is and can only move back towards them. The wheel bubbles from the node under the cursor,
     /// so an inner canvas or scroll view that takes it wins, and this canvas takes it even at a limit, so an outer one doesn't zoom instead.
     /// </para>
     /// <para>
@@ -44,9 +46,10 @@ namespace VL.Fu.Behaviors
         private readonly int[] _pointers = new int[2];
 
         private IChannel<Matrix>? _view = null;
-        private float _minZoom = 0.1f;
-        private float _maxZoom = 10f;
+        private float _zoomMin = 0.1f;
+        private float _zoomMax = 10f;
         private float _wheelStep = 1.2f;
+        private Optional<RectangleF> _panLimit;
         private bool _enabled = true;
 
         private bool _panGranted = false;
@@ -55,6 +58,7 @@ namespace VL.Fu.Behaviors
         private int? _owedSecond = null;
         private Matrix _viewAtStart = Matrix.Identity;
         private Vector2 _pivotAtStart = Vector2.Zero;
+        private ContentFrame? _frameAtStart = null;
         private SKMatrix _panWindowToNode = SKMatrix.Identity;
         private Vector2 _panPressInWindow = Vector2.Zero;
         private Vector2 _panLastInWindow = Vector2.Zero;
@@ -98,9 +102,15 @@ namespace VL.Fu.Behaviors
         [Fragment(Order = PinOrder.Behavior)]
         public void SetPan(MouseButtons buttons = MouseButtons.Right) => _pan.SetButtons(buttons);
 
-        public float MinZoom => _minZoom;
+        /// <summary>
+        /// The smallest scale of <see cref="View"/>.
+        /// </summary>
+        public float ZoomMin => _zoomMin;
 
-        public float MaxZoom => _maxZoom;
+        /// <summary>
+        /// The largest scale of <see cref="View"/>.
+        /// </summary>
+        public float ZoomMax => _zoomMax;
 
         public float WheelStep => _wheelStep;
 
@@ -110,22 +120,50 @@ namespace VL.Fu.Behaviors
         /// a positive finite number are reported, and the call is ignored.
         /// </summary>
         [Fragment(Order = PinOrder.Behavior)]
-        public void SetZoom(float min = 0.1f, float max = 10f, float wheelStep = 1.2f)
+        public void SetZoom(float zoomMin = 0.1f, float zoomMax = 10f, float wheelStep = 1.2f)
         {
-            if (min == _minZoom && max == _maxZoom && wheelStep == _wheelStep)
+            if (zoomMin == _zoomMin && zoomMax == _zoomMax && wheelStep == _wheelStep)
                 return;
 
-            if (!IsPositive(min) || !IsPositive(max) || min > max || !IsPositive(wheelStep))
+            if (!IsPositive(zoomMin) || !IsPositive(zoomMax) || zoomMin > zoomMax || !IsPositive(wheelStep))
             {
                 this.LogWarning(
-                    $"Zoom needs 0 < min ≤ max and a positive wheel step, all finite, got min {min}, max {max}, wheel step {wheelStep}. It is ignored."
+                    $"Zoom needs 0 < Zoom Min ≤ Zoom Max and a positive Wheel Step, all finite, got {zoomMin}, {zoomMax} and {wheelStep}. It is ignored."
                 );
                 return;
             }
 
-            _minZoom = min;
-            _maxZoom = max;
+            _zoomMin = zoomMin;
+            _zoomMax = zoomMax;
             _wheelStep = wheelStep;
+        }
+
+        /// <summary>
+        /// The area of the content, in the content's own space, the view doesn't show past. Unlimited without a value.
+        /// </summary>
+        public Optional<RectangleF> PanLimit => _panLimit;
+
+        /// <summary>
+        /// Sets the area of the content, in the content's own space, that the view doesn't show past: a pan, a pinch or the wheel
+        /// stops where an edge of the area meets the same edge of this node's visible area. On an axis where the area is smaller
+        /// than the visible area, the area is centered and doesn't pan. Without a value the view pans freely.
+        /// An area that isn't finite or has a negative size is reported, and the call is ignored.
+        /// </summary>
+        [Fragment(Order = PinOrder.Behavior)]
+        public void SetPanLimit(Optional<RectangleF> panLimit = default)
+        {
+            if (panLimit.HasValue == _panLimit.HasValue && (!panLimit.HasValue || panLimit.Value == _panLimit.Value))
+                return;
+
+            if (panLimit.HasValue && !IsValidArea(panLimit.Value))
+            {
+                this.LogWarning(
+                    $"Pan Limit needs a finite area with a size of 0 or more, got {panLimit.Value}. It is ignored."
+                );
+                return;
+            }
+
+            _panLimit = panLimit;
         }
 
         public bool Enabled => _enabled;
@@ -306,7 +344,8 @@ namespace VL.Fu.Behaviors
                 .PreConcat(SKMatrix.CreateScale(factor, factor))
                 .PreConcat(SKMatrix.CreateTranslation(-cursorInNode.X, -cursorInNode.Y));
 
-            _view?.EnsureValue(GestureMath.ComposeAboutPivot(in view, PivotOfContent(sample.Node), in delta));
+            var zoomed = GestureMath.ComposeAboutPivot(in view, PivotOfContent(sample.Node), in delta);
+            _view?.EnsureValue(LimitPan(zoomed, in view, FrameOf(sample.Node)));
             return true;
         }
 
@@ -318,7 +357,8 @@ namespace VL.Fu.Behaviors
             var offsetInNode =
                 GestureMath.Map(in _panWindowToNode, _panLastInWindow) - GestureMath.Map(in _panWindowToNode, _panPressInWindow);
 
-            _view?.EnsureValue(_viewAtStart * Matrix.Translation(offsetInNode.X, offsetInNode.Y, 0f));
+            var panned = _viewAtStart * Matrix.Translation(offsetInNode.X, offsetInNode.Y, 0f);
+            _view?.EnsureValue(LimitPan(panned, in _viewAtStart, _frameAtStart));
         }
 
         /// <summary>
@@ -335,7 +375,73 @@ namespace VL.Fu.Behaviors
                 .PreConcat(SKMatrix.CreateScale(factor, factor))
                 .PreConcat(SKMatrix.CreateTranslation(-atPairInNode.X, -atPairInNode.Y));
 
-            _view?.EnsureValue(GestureMath.ComposeAboutPivot(in _viewAtStart, _pivotAtStart, in delta));
+            var pinched = GestureMath.ComposeAboutPivot(in _viewAtStart, _pivotAtStart, in delta);
+            _view?.EnsureValue(LimitPan(pinched, in _viewAtStart, _frameAtStart));
+        }
+
+        /// <summary>
+        /// <paramref name="view"/> moved the least so that <see cref="PanLimit"/> covers the visible area, or centered on an axis
+        /// where it is smaller. As much as <paramref name="reference"/>, the view the gesture started from, already shows past it
+        /// is tolerated, so a view set outside doesn't jump and can only move back.
+        /// </summary>
+        private Matrix LimitPan(Matrix view, in Matrix reference, ContentFrame? frame)
+        {
+            if (!_panLimit.HasValue || frame is not { } f)
+                return view;
+
+            var limit = _panLimit.Value;
+            var (low, high) = ShiftRange(in view, in f, limit);
+            var (referenceLow, referenceHigh) = ShiftRange(in reference, in f, limit);
+            var shift = new Vector2(
+                Shift(low.X, high.X, referenceLow.X, referenceHigh.X),
+                Shift(low.Y, high.Y, referenceLow.Y, referenceHigh.Y)
+            );
+
+            view.M41 += shift.X;
+            view.M42 += shift.Y;
+            return view;
+        }
+
+        /// <summary>
+        /// The smallest shift within [<paramref name="low"/>, <paramref name="high"/>], widened by the shift the reference would
+        /// need, so the view is held no tighter than where the gesture started. 0 when any of them isn't finite.
+        /// </summary>
+        private static float Shift(float low, float high, float referenceLow, float referenceHigh)
+        {
+            if (!float.IsFinite(low) || !float.IsFinite(high) || !float.IsFinite(referenceLow) || !float.IsFinite(referenceHigh))
+                return 0f;
+
+            var owed = Math.Clamp(0f, referenceLow, referenceHigh);
+            return Math.Clamp(0f, low - MathF.Max(0f, owed), high - MathF.Min(0f, owed));
+        }
+
+        /// <summary>
+        /// The shifts, in this node's space, that make the limit shown by <paramref name="view"/> cover the visible area on each axis:
+        /// a range where the limit is larger, the one shift that centers it where it is smaller.
+        /// </summary>
+        private static (Vector2 Low, Vector2 High) ShiftRange(in Matrix view, in ContentFrame frame, RectangleF limit)
+        {
+            var contentToNode = SKMatrix
+                .CreateTranslation(frame.PivotInNode.X, frame.PivotInNode.Y)
+                .PreConcat(view.ToSKMatrix())
+                .PreConcat(SKMatrix.CreateTranslation(-frame.PivotInContent.X, -frame.PivotInContent.Y));
+            var shown = contentToNode.MapRect(new SKRect(limit.Left, limit.Top, limit.Right, limit.Bottom));
+            var visible = frame.Visible;
+
+            var (lowX, highX) = AxisRange(shown.Left, shown.Right, visible.Left, visible.Right);
+            var (lowY, highY) = AxisRange(shown.Top, shown.Bottom, visible.Top, visible.Bottom);
+            return (new Vector2(lowX, lowY), new Vector2(highX, highY));
+        }
+
+        private static (float Low, float High) AxisRange(float shownFrom, float shownTo, float visibleFrom, float visibleTo)
+        {
+            if (shownTo - shownFrom < visibleTo - visibleFrom)
+            {
+                var center = (visibleFrom + visibleTo - shownFrom - shownTo) / 2f;
+                return (center, center);
+            }
+
+            return (visibleTo - shownTo, visibleFrom - shownFrom);
         }
 
         /// <summary>
@@ -347,8 +453,8 @@ namespace VL.Fu.Behaviors
             if (!IsPositive(scale) || !float.IsFinite(factor))
                 return 1f;
 
-            var lowest = MathF.Min(_minZoom, scale);
-            var highest = MathF.Max(_maxZoom, scale);
+            var lowest = MathF.Min(_zoomMin, scale);
+            var highest = MathF.Max(_zoomMax, scale);
             return Math.Clamp(scale * factor, lowest, highest) / scale;
         }
 
@@ -442,6 +548,7 @@ namespace VL.Fu.Behaviors
 
             _viewAtStart = _view?.Value ?? Matrix.Identity;
             _pivotAtStart = PivotOfContent(node);
+            _frameAtStart = FrameOf(node);
             return true;
         }
 
@@ -470,6 +577,37 @@ namespace VL.Fu.Behaviors
             return children.Count > 0 && children[0] is IInteractionNode content ? content.TransformPivotInParent : Vector2.Zero;
         }
 
+        /// <summary>
+        /// Where the content's pivot is in this node's space and in the content's own, and the area of this node that shows the
+        /// content: its padding box when it clips, otherwise its box. Null without content.
+        /// </summary>
+        private static ContentFrame? FrameOf(IInteractive node)
+        {
+            var children = node.Children;
+            if (node is not IInteractionNode viewport || children.Count == 0 || children[0] is not IInteractionNode content)
+                return null;
+
+            var box = content.BoxInParent;
+            var pivot = content.TransformPivotInParent;
+            var own = viewport.BoxInParent;
+            var visible = viewport.ClipArea ?? new RectangleF(0f, 0f, own.Width, own.Height);
+            return new ContentFrame(pivot, pivot - new Vector2(box.X, box.Y), visible);
+        }
+
         private static bool IsPositive(float value) => float.IsFinite(value) && value > 0f;
+
+        private static bool IsValidArea(RectangleF area) =>
+            float.IsFinite(area.X)
+            && float.IsFinite(area.Y)
+            && float.IsFinite(area.Width)
+            && float.IsFinite(area.Height)
+            && area.Width >= 0f
+            && area.Height >= 0f;
+
+        /// <summary>
+        /// The geometry <see cref="PanLimit"/> is checked in. The content maps into this node's space as
+        /// <c>T(PivotInNode) · View · T(−PivotInContent)</c>.
+        /// </summary>
+        private readonly record struct ContentFrame(Vector2 PivotInNode, Vector2 PivotInContent, RectangleF Visible);
     }
 }

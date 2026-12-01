@@ -99,16 +99,22 @@ namespace VL.Fu.Tests.Behaviors
         }
 
         [TestMethod]
-        public void RightPress_OnUnselectedItem_ReplacesTheSelection_BeforeTheRelease()
+        public void RightClick_OnUnselectedItem_ReplacesTheSelection_BeforeTheRequest()
         {
             using var m = new Menu();
             m.Select(back: false, front: true);
+            var seen = new List<(bool Back, bool Front)>();
+            using var subscription = m.Requests.Channel.Subscribe(_ => seen.Add((m.Back.Value, m.Front.Value)));
 
             m.Scene.Down(15, 15, MouseButtons.Right);
+            Assert.IsFalse(m.Back.Value, "Nothing changes at the press.");
+            Assert.IsTrue(m.Front.Value);
+
+            m.Scene.Up(15, 15, MouseButtons.Right);
 
             Assert.IsTrue(m.Back.Value);
             Assert.IsFalse(m.Front.Value);
-            Assert.AreEqual(0, m.Requests.Values.Count);
+            CollectionAssert.AreEqual(new[] { (true, false) }, seen);
         }
 
         [TestMethod]
@@ -127,28 +133,27 @@ namespace VL.Fu.Tests.Behaviors
         [TestMethod]
         [DataRow(Keys.Control)]
         [DataRow(Keys.Shift)]
-        public void ModifiedRightPress_Replaces_InsteadOfAddingOrToggling(Keys modifiers)
+        public void ModifiedRightClick_Replaces_InsteadOfAddingOrToggling(Keys modifiers)
         {
             using var m = new Menu();
             m.Select(back: false, front: true);
 
-            m.Scene.Down(15, 15, MouseButtons.Right, modifiers);
+            m.RightClick(15, 15, modifiers);
 
             Assert.IsTrue(m.Back.Value);
             Assert.IsFalse(m.Front.Value);
         }
 
         [TestMethod]
-        public void RightPress_OnTheBackground_ClearsTheSelection()
+        public void RightClick_OnTheBackground_KeepsTheSelection()
         {
             using var m = new Menu();
             m.Select(back: true, front: true);
 
-            m.Scene.Down(90, 10, MouseButtons.Right);
-            Assert.IsFalse(m.Back.Value);
-            Assert.IsFalse(m.Front.Value);
+            m.RightClick(90, 10);
 
-            m.Scene.Up(90, 10, MouseButtons.Right);
+            Assert.IsTrue(m.Back.Value);
+            Assert.IsTrue(m.Front.Value);
             Assert.AreEqual(1, m.Requests.Values.Count);
         }
 
@@ -210,20 +215,25 @@ namespace VL.Fu.Tests.Behaviors
         }
 
         [TestMethod]
-        public void WithCanvasProvider_RightDragPans_AndRequestsNothing()
+        [DataRow(90f, 10f)]
+        [DataRow(15f, 15f)]
+        public void WithCanvasProvider_RightDragPans_AndKeepsTheSelection(float x, float y)
         {
             using var m = new Menu();
             using var view = new Recorder<Matrix>(Matrix.Identity);
             var canvas = new CanvasProvider(null!);
             canvas.SetView(view.Channel);
             m.Scene.Attach(m.Scene.Root, m.Selection, m.Provider, canvas);
+            m.Select(back: false, front: true);
 
-            m.Scene.Down(90, 10, MouseButtons.Right);
-            m.Scene.Move(95, 20);
-            m.Scene.Up(95, 20, MouseButtons.Right);
+            m.Scene.Down(x, y, MouseButtons.Right);
+            m.Scene.Move(x + 5, y + 10);
+            m.Scene.Up(x + 5, y + 10, MouseButtons.Right);
 
             Assert.AreEqual(Matrix.Translation(5, 10, 0), view.Value);
             Assert.AreEqual(0, m.Requests.Values.Count);
+            Assert.IsFalse(m.Back.Value);
+            Assert.IsTrue(m.Front.Value);
         }
 
         [TestMethod]

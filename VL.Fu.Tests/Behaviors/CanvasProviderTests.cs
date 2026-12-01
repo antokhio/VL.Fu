@@ -370,8 +370,8 @@ namespace VL.Fu.Tests.Behaviors
 
             canvas.SetZoom(min, max, wheelStep);
 
-            Assert.AreEqual(0.5f, canvas.MinZoom);
-            Assert.AreEqual(4f, canvas.MaxZoom);
+            Assert.AreEqual(0.5f, canvas.ZoomMin);
+            Assert.AreEqual(4f, canvas.ZoomMax);
             Assert.AreEqual(2f, canvas.WheelStep);
         }
 

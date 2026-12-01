@@ -1,6 +1,6 @@
 # Task interaction-12: Top-left transform origin
 
-Source: canvas patch evaluation (session notes, "TransformOrigin" finding). Pairs with `SetAnchor`, which already uses the convention this task moves to. Blocks: [task-interaction-13](task-interaction-13-canvas-limits-fit.md).
+Source: canvas patch evaluation (session notes, "TransformOrigin" finding). Pairs with `SetAnchor`, which already uses the convention this task moves to. A deferred fit in [task-interaction-13](task-interaction-13-canvas-limits-fit.md) would build on it.
 
 ## Goal
 

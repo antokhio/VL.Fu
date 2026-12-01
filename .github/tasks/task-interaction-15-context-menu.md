@@ -52,20 +52,20 @@ public sealed class ContextMenuProvider : NodeBase, IBehavior
 ### 2. Trigger
 
 - A `ClickGestureRecognizer` with `SetButtons(buttons)` and the threshold `ClickableBehavior` uses (6 DIP).
-- **Press**: the select-first step (§3).
+- **Press**: nothing changes yet.
 - **Clicked** (release without slip): build the request (§4), write it, return `true` so ancestors (an outer provider) don't open a second menu.
 - **Slipped**, cancel, or disabled: nothing is written.
 - Nested providers: the innermost one wins, because it consumes the click.
 
 ### 3. Select first (Explorer style)
 
-On press, if `SelectFirst` is on and an enabled `SelectionProvider` sits on the same node (O3):
+On the click, before the request, if `SelectFirst` is on and an enabled `SelectionProvider` sits on the same node (O3):
 - Walk the route path from the deepest node up to the provider's node. The first node with an enabled `SelectableBehavior` is the **item**.
 - An item of a nested selection provider (its `TryFind` isn't this node's provider) is left alone: nothing is written.
-- If the item isn't selected (`SelectableBehavior.IsSelectedOn`), send `SelectionAction.Replace` for it through `SelectionProvider.Send(...)`, as `SelectableBehavior.OnPressed` does.
+- If the item isn't selected (`SelectableBehavior.IsSelectedOn`), it becomes the only selected item at once, through `SelectionProvider.ReplaceNow(...)`.
 - If it's already selected, the selection stays as it is, so the menu applies to the whole selection.
-- Modifiers don't change this: a right press never toggles or adds.
-- On the background (no item on the path), the selection is cleared (O2).
+- Modifiers don't change this: a right click never toggles or adds.
+- On the background (no item on the path), the selection stays as it is (O2).
 - Without a `SelectionProvider` on the node, nothing is selected and nothing is reported: a context menu without selection is a valid setup.
 
 ### 4. Request
@@ -85,7 +85,7 @@ public readonly record struct ContextMenuRequest(
 | # | Decision |
 |---|---|
 | D1 | Positions are window pixels plus scaling. No screen coordinates: VL.Avalonia's overlay lives in the same client area. |
-| D2 | Select on press, request on release, so a drag cancels the menu but the item is already selected for a drag-move. |
+| D2 | Select and request on the click (release), so a right-drag pan never touches the selection. |
 | D3 | The provider doesn't open or draw anything; it only reports. Avalonia (or any patch) opens the menu. |
 | D4 | Touch long press and the keyboard (Menu key, Shift+F10) are out of scope; they come with long press and focus. |
 
@@ -94,17 +94,17 @@ public readonly record struct ContextMenuRequest(
 | # | Choice |
 |---|---|
 | O1 | The request carries positions only; the patch queries its selection service. |
-| O2 | A right press on the background clears the selection, Explorer style. |
+| O2 | A right click on the background keeps the selection (revised after testing; was: clears it). |
 | O3 | Select-first uses the `SelectionProvider` on the same node. |
 
 ## Tests
 
 `VL.Fu.Tests\Behaviors\ContextMenuTests.cs`, using `BehaviorScene`:
 - a right click on an item fires one request; the positions match the pointer in window pixels and in the provider's space; `Scaling` is the caller's;
-- a right press on an unselected item replaces the selection with it, before the release;
+- a right click on an unselected item replaces the selection with it, before the request is written;
 - a right click on a selected item keeps a multi-selection;
 - Ctrl or Shift right click doesn't toggle or add;
-- a right press on the background clears the selection;
+- a right click on the background keeps the selection; a right-drag pan keeps it too;
 - an item of a nested selection provider is left alone;
 - without a `SelectionProvider` on the node the request still fires;
 - a right drag past the threshold fires nothing; with a `CanvasProvider` on the same node it pans instead;
@@ -127,12 +127,11 @@ public readonly record struct ContextMenuRequest(
 - `SelectionProvider.Send` takes a nullable target, for `Clear`.
 - No `SetThreshold` pin: the recognizer's 6 DIP default, as in `ClickableBehavior`'s default.
 - `Scaling` is `PointerSample.DipScaling`, so it is never zero or NaN.
-- The selection is updated at the press, not at the release, because `Dispatch` is queued: a select sent at the release would be written after the request.
 - Without a `SelectionProvider` on the node nothing is logged; a menu without selection is valid.
 - `summary-interaction-v2.md` had no C4 entry, so a §8.1 was added instead.
-- Tests: `VL.Fu.Tests\Behaviors\ContextMenuTests.cs`, 16 cases.
+- Revised after testing in a patch: the press-time select cleared the selection on a background right click and on every right-drag pan. Now nothing changes at the press. At the click (release) an unselected item is selected synchronously through `SelectionProvider.ReplaceNow`, which resolves inside the running delivery, so the request is written after the selection. The background never changes the selection (O2 reversed).
+- Tests: `VL.Fu.Tests\Behaviors\ContextMenuTests.cs`, 17 cases.
 
 ## Risk
 
-- The press-time select writes `IsSelected`; a host that logs selection changes sees it even when the menu is then dismissed. That matches Explorer.
-- With a `CanvasProvider` on the same node, a right-drag pan that starts on the background clears the selection, and one that starts on an unselected item selects it, because the press can't know yet that a drag follows. `SetSelectFirst(false)` avoids it.
+- The selection is written at the click, so a host that logs selection changes sees it even when the menu is then dismissed. That matches Explorer.
