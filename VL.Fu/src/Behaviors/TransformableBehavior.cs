@@ -142,8 +142,8 @@ namespace VL.Fu.Behaviors
         /// <summary>
         /// Connects the channel that fires when a gesture alone starts. Changing it during a gesture cancels the gesture.
         /// </summary>
-        [Fragment(Order = PinOrder.Behavior)]
-        public void SetOnTransformStart(IChannel<Unit>? onTransformStart)
+        [Fragment(Order = PinOrder.BehaviorEvent)]
+        public void SetOnTransformStart([Pin(Visibility = PinVisibility.Optional)] IChannel<Unit>? onTransformStart)
         {
             if (ReferenceEquals(onTransformStart, _onTransformStart))
                 return;
@@ -161,8 +161,8 @@ namespace VL.Fu.Behaviors
         /// <summary>
         /// Connects the channel that fires when a gesture alone ends. Changing it during a gesture cancels the gesture.
         /// </summary>
-        [Fragment(Order = PinOrder.Behavior)]
-        public void SetOnTransformEnd(IChannel<Unit>? onTransformEnd)
+        [Fragment(Order = PinOrder.BehaviorEvent)]
+        public void SetOnTransformEnd([Pin(Visibility = PinVisibility.Optional)] IChannel<Unit>? onTransformEnd)
         {
             if (ReferenceEquals(onTransformEnd, _onTransformEnd))
                 return;
@@ -181,8 +181,8 @@ namespace VL.Fu.Behaviors
         /// Connects the channel that fires when a gesture alone is cancelled. Changing it during a gesture cancels the gesture,
         /// which fires the previous channel.
         /// </summary>
-        [Fragment(Order = PinOrder.Behavior)]
-        public void SetOnTransformCancel(IChannel<Unit>? onTransformCancel)
+        [Fragment(Order = PinOrder.BehaviorEvent)]
+        public void SetOnTransformCancel([Pin(Visibility = PinVisibility.Optional)] IChannel<Unit>? onTransformCancel)
         {
             if (ReferenceEquals(onTransformCancel, _onTransformCancel))
                 return;

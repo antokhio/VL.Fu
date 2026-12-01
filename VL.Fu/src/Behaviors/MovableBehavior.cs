@@ -125,8 +125,8 @@ namespace VL.Fu.Behaviors
         /// <summary>
         /// Connects the channel that fires when a move alone starts. Changing it during a drag cancels the drag.
         /// </summary>
-        [Fragment(Order = PinOrder.Behavior)]
-        public void SetOnMoveStart(IChannel<Unit>? onMoveStart)
+        [Fragment(Order = PinOrder.BehaviorEvent)]
+        public void SetOnMoveStart([Pin(Visibility = PinVisibility.Optional)] IChannel<Unit>? onMoveStart)
         {
             if (ReferenceEquals(onMoveStart, _onMoveStart))
                 return;
@@ -143,8 +143,8 @@ namespace VL.Fu.Behaviors
         /// <summary>
         /// Connects the channel that fires when a move alone ends. Changing it during a drag cancels the drag.
         /// </summary>
-        [Fragment(Order = PinOrder.Behavior)]
-        public void SetOnMoveEnd(IChannel<Unit>? onMoveEnd)
+        [Fragment(Order = PinOrder.BehaviorEvent)]
+        public void SetOnMoveEnd([Pin(Visibility = PinVisibility.Optional)] IChannel<Unit>? onMoveEnd)
         {
             if (ReferenceEquals(onMoveEnd, _onMoveEnd))
                 return;
@@ -163,8 +163,8 @@ namespace VL.Fu.Behaviors
         /// Connects the channel that fires when a move alone is cancelled. Changing it during a drag cancels the drag,
         /// which fires the previous channel.
         /// </summary>
-        [Fragment(Order = PinOrder.Behavior)]
-        public void SetOnMoveCancel(IChannel<Unit>? onMoveCancel)
+        [Fragment(Order = PinOrder.BehaviorEvent)]
+        public void SetOnMoveCancel([Pin(Visibility = PinVisibility.Optional)] IChannel<Unit>? onMoveCancel)
         {
             if (ReferenceEquals(onMoveCancel, _onMoveCancel))
                 return;

@@ -162,8 +162,10 @@ namespace VL.Fu.Behaviors
         /// <summary>
         /// Connects the channel that fires when a group move starts.
         /// </summary>
-        [Fragment(Order = PinOrder.Behavior)]
-        public void SetOnManipulationStart(IChannel<Unit>? onManipulationStart) => _onManipulationStart = onManipulationStart;
+        [Fragment(Order = PinOrder.BehaviorEvent)]
+        public void SetOnManipulationStart(
+            [Pin(Visibility = PinVisibility.Optional)] IChannel<Unit>? onManipulationStart
+        ) => _onManipulationStart = onManipulationStart;
 
         /// <summary>
         /// Fires when a group move ends, after every item wrote its last value and <see cref="IsManipulating"/> turned false.
@@ -173,8 +175,10 @@ namespace VL.Fu.Behaviors
         /// <summary>
         /// Connects the channel that fires when a group move ends. A group move that runs already fires the previous channel.
         /// </summary>
-        [Fragment(Order = PinOrder.Behavior)]
-        public void SetOnManipulationEnd(IChannel<Unit>? onManipulationEnd) => _onManipulationEnd = onManipulationEnd;
+        [Fragment(Order = PinOrder.BehaviorEvent)]
+        public void SetOnManipulationEnd(
+            [Pin(Visibility = PinVisibility.Optional)] IChannel<Unit>? onManipulationEnd
+        ) => _onManipulationEnd = onManipulationEnd;
 
         /// <summary>
         /// Fires when a group move is cancelled, after every item wrote back its value at the start and
@@ -185,8 +189,10 @@ namespace VL.Fu.Behaviors
         /// <summary>
         /// Connects the channel that fires when a group move is cancelled. A group move that runs already fires the previous channel.
         /// </summary>
-        [Fragment(Order = PinOrder.Behavior)]
-        public void SetOnManipulationCancel(IChannel<Unit>? onManipulationCancel) => _onManipulationCancel = onManipulationCancel;
+        [Fragment(Order = PinOrder.BehaviorEvent)]
+        public void SetOnManipulationCancel(
+            [Pin(Visibility = PinVisibility.Optional)] IChannel<Unit>? onManipulationCancel
+        ) => _onManipulationCancel = onManipulationCancel;
 
         public SelectionMode Mode => _mode;
 

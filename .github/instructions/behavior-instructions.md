@@ -71,11 +71,12 @@ Rules:
   * `Pinchable` for two pointers;
   * `CanvasProvider` and `Scrollable` for behaviors that write a value the patch feeds back;
   * `Movable` and `Transformable` for group work.
-* Every setter is marked `[Fragment(Order = PinOrder.Behavior)]`, except `SetEnabled(bool enabled = true)`, which uses `PinOrder.Enabled`. Each getter and setter pair follows `public X => _x; public void SetX(...)`. Setters run every frame, so each one returns early when the value hasn't changed.
+* Every setter is marked `[Fragment(Order = PinOrder.Behavior)]`, except the secondary events (below), which use `PinOrder.BehaviorEvent`, and `SetEnabled(bool enabled = true)`, which uses `PinOrder.Enabled`. Each getter and setter pair follows `public X => _x; public void SetX(...)`. Setters run every frame, so each one returns early when the value hasn't changed.
 * Outputs are `IChannel<T>?` pins:
   * The setter compares the new channel with `ReferenceEquals`. A swap cancels a running gesture first, so the previous channel gets the idle facts and the new one stays untouched.
   * A value is written with `_x?.EnsureValue(value)`.
   * An event is an `IChannel<Unit>` fired with `_x?.EnsureValue(Unit.Default, force: true)`.
+  * The main channels stay visible. Secondary events (`SetOnXStart`, `SetOnXEnd`, `SetOnXCancel`) are hidden until the user shows them: `[Fragment(Order = PinOrder.BehaviorEvent)] public void SetOnXStart([Pin(Visibility = PinVisibility.Optional)] IChannel<Unit>? onXStart)`. An event that is the behavior's main output, like `Clickable`'s `OnClick`, stays a visible `PinOrder.Behavior` pin.
 * A behavior whose value the patch feeds back, such as `Scrollable`'s offset or `CanvasProvider`'s view, reads the channel's current value as its start. Don't keep a second copy of it.
 * Settings take plain defaults, such as `Threshold = 4f` or `Buttons = MouseButtons.Left`:
   * A setting the recognizer uses applies from the next press.

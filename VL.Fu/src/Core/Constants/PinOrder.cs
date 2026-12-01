@@ -10,6 +10,8 @@
 
         public const int Behavior = 25;
 
+        public const int BehaviorEvent = 30;
+
         public const int Debug = 50;
 
         public const int Enabled = 100;
