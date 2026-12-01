@@ -466,7 +466,7 @@ namespace VL.Fu.Behaviors
             var behaviors = node.Behaviors;
             for (var i = 0; i < behaviors.Count; i++)
             {
-                if (behaviors[i] is Transformable)
+                if (behaviors[i] is TransformableNode)
                 {
                     _warnedTransformable = true;
                     this.LogWarning("This node also has a Transformable. Both move it, so use one of them.");

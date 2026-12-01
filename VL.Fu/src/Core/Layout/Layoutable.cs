@@ -1,10 +1,8 @@
 ﻿using Microsoft.Extensions.Logging;
-using SkiaSharp;
 using Stride.Core.Mathematics;
 using VL.Core;
 using VL.Core.Import;
 using VL.Fu.Core.Constants;
-using VL.Fu.Core.Extensions;
 using VL.Fu.Core.Styling;
 using VL.Fu.Core.Tree;
 using VL.Model;
@@ -15,28 +13,14 @@ namespace VL.Fu.Core.Layout
     public interface ILayoutable : IStylable
     {
         /// <summary>
-        /// The rectangle Yoga computed for this node, relative to its parent's top-left corner.
+        /// The node's own box, with the size Yoga computed for it: (0, 0) is its top-left corner, which is where its layer draws.
         /// It is empty until the root of the tree ran <see cref="CalculateLayout"/>.
         /// </summary>
-        RectangleF Layout { get; }
-
-        /// <summary>
-        /// Moves, rotates or scales this node around <see cref="TransformOrigin"/>, its center by default, without affecting the layout,
-        /// so siblings keep their places. Only X, Y and perspective are used; Z is ignored.
-        /// The origin follows the layout, so a node that changes size keeps turning around the same relative point.
-        /// </summary>
-        Matrix Transformation { get; }
-        void SetTransformation(Matrix transformation);
-
-        /// <summary>
-        /// The point <see cref="Transformation"/> rotates and scales around, relative to the node's box:
-        /// (0, 0) is its center, (-1, -1) its top-left and (1, 1) its bottom-right corner.
-        /// </summary>
         /// <remarks>
-        /// Values beyond -1 and 1 put the origin outside the box. A value that isn't finite is ignored with a warning.
+        /// Where the node sits in its parent is <see cref="Rendering.IRenderable.Bounds"/>, which also follows
+        /// <see cref="Transform.ITransformable.Transformation"/>.
         /// </remarks>
-        Vector2 TransformOrigin { get; }
-        void SetTransformOrigin(Vector2 origin);
+        RectangleF Layout { get; }
 
         /// <summary>
         /// This node's own Yoga config, or null when it inherits the one of its parent
@@ -51,7 +35,7 @@ namespace VL.Fu.Core.Layout
         void SetConfig(YogaConfig? config);
 
         /// <summary>
-        /// Lays out the whole tree below this node and updates <see cref="Layout"/> on every node that changed.
+        /// Lays out the whole tree below this node and updates the layout of every node that changed.
         /// Only a root can do this; on a node with a parent it logs a warning and does nothing.
         /// A NaN size leaves that axis unconstrained, so the root takes the size of its content.
         /// The root is placed at (0, 0) of its caller's space.
@@ -73,14 +57,20 @@ namespace VL.Fu.Core.Layout
         private unsafe YGNode* _handle = YGNode.New(YogaConfigCache.Acquire(YogaConfig.Default));
         protected unsafe YGNode* Handle => _handle;
 
-        private RectangleF _layout = RectangleF.Empty;
-        public RectangleF Layout => _layout;
+        private RectangleF _layoutInParent = RectangleF.Empty;
+        public RectangleF Layout => new(0, 0, _layoutInParent.Width, _layoutInParent.Height);
+
+        /// <summary>
+        /// The rectangle Yoga computed for this node, relative to its parent's top-left corner and without
+        /// <see cref="Transform.ITransformable.Transformation"/> or anchor. Empty until the node was laid out.
+        /// </summary>
+        internal RectangleF LayoutInParent => _layoutInParent;
 
         private bool _hasLayout;
 
         /// <summary>
         /// Whether the root of this node's tree laid it out at least once.
-        /// Until then <see cref="Layout"/> is empty and says nothing about where the node is.
+        /// Until then <see cref="Layout"/> is empty and says nothing about the node's size.
         /// </summary>
         protected bool HasLayout => _hasLayout;
 
@@ -88,7 +78,8 @@ namespace VL.Fu.Core.Layout
         /// False when the node's style sets display to none, which removes it and its subtree from the layout.
         /// Read from the style committed by the last styling pass, so it is cheap to check every frame.
         /// </summary>
-        protected unsafe bool IsDisplayed => _handle is not null && _handle->GetDisplay() != YGDisplay.None;
+        protected unsafe bool IsDisplayed =>
+            _handle is not null && _handle->GetDisplay() != YGDisplay.None;
 
         /// <summary>
         /// The area this node's children are clipped to, in its own space: its padding box, inside the border.
@@ -107,58 +98,26 @@ namespace VL.Fu.Core.Layout
 
                 var left = _handle->GetComputedBorder(YGEdge.Left);
                 var top = _handle->GetComputedBorder(YGEdge.Top);
-                var right = Math.Max(left, _layout.Width - _handle->GetComputedBorder(YGEdge.Right));
-                var bottom = Math.Max(top, _layout.Height - _handle->GetComputedBorder(YGEdge.Bottom));
+                var right = Math.Max(
+                    left,
+                    _layoutInParent.Width - _handle->GetComputedBorder(YGEdge.Right)
+                );
+                var bottom = Math.Max(
+                    top,
+                    _layoutInParent.Height - _handle->GetComputedBorder(YGEdge.Bottom)
+                );
                 return new RectangleF(left, top, right - left, bottom - top);
             }
         }
-
-        private Matrix _transformation = Matrix.Identity;
-        public Matrix Transformation => _transformation;
-
-        [Fragment(Order = PinOrder.Transform)]
-        public void SetTransformation(Matrix transformation)
-        {
-            _transformation = transformation;
-            UpdateLocalTransformation();
-        }
-
-        private Matrix _styledTransformation = Matrix.Identity;
-        private Matrix _committedTransformation = Matrix.Identity;
-
-        private Vector2 _transformOrigin;
-        public Vector2 TransformOrigin => _transformOrigin;
-
-        public void SetTransformOrigin(Vector2 origin)
-        {
-            if (!float.IsFinite(origin.X) || !float.IsFinite(origin.Y))
-            {
-                Log(LogLevel.Warning, $"TransformOrigin must be finite, got {origin}. It is ignored.");
-                return;
-            }
-
-            if (origin == _transformOrigin)
-                return;
-
-            _transformOrigin = origin;
-            UpdateLocalTransformation();
-        }
-
-        private Vector2 _styledTransformOrigin;
-        private Vector2 _committedTransformOrigin;
-
-        private SKMatrix _localTransformation = SKMatrix.Identity;
 
         // The root's place in its caller's space, set by each layout pass on the root; zero for every child.
         private Vector2 _origin;
 
         /// <summary>
-        /// Maps this node's own space, with (0, 0) at its top-left corner, into its parent's space:
-        /// first <see cref="Transformation"/> around <see cref="TransformOrigin"/> in the node's box, then the move to the <see cref="Layout"/> position.
-        /// A root also moves to the top-left of the area it was laid out into, so it maps into its caller's space.
-        /// Kept up to date whenever any of them changes, so reading it is free.
+        /// Where a root sits in its caller's space: the top-left of the area it was last laid out into.
+        /// Zero for every child, since its parent's layout places it.
         /// </summary>
-        protected SKMatrix LocalTransformation => _localTransformation;
+        protected Vector2 RootOrigin => _origin;
 
         public YogaConfig? Config => _config;
 
@@ -182,29 +141,12 @@ namespace VL.Fu.Core.Layout
             : base(nodeContext) { }
 
         /// <summary>
-        /// Sets the transformation the running styling pass commits to <see cref="Transformation"/>.
-        /// Each pass starts at identity, and the commit writes only when the styled value changed,
-        /// so a directly set transformation is kept until the style changes it.
-        /// </summary>
-        internal void StageTransformation(Matrix transformation) =>
-            _styledTransformation = transformation;
-
-        /// <summary>
-        /// Sets the origin the running styling pass commits to <see cref="TransformOrigin"/>.
-        /// Each pass starts at the center, and like the transformation the commit writes only when the styled value changed.
-        /// </summary>
-        internal void StageTransformOrigin(Vector2 origin) =>
-            _styledTransformOrigin = origin;
-
-        /// <summary>
-        /// Starts the Yoga stage from the default style, the styled transformation from identity and its origin from the center.
+        /// Starts the Yoga stage from the default style.
         /// </summary>
         protected override void BeginStyle()
         {
             base.BeginStyle();
             YogaStyleStage.Reset();
-            _styledTransformation = Matrix.Identity;
-            _styledTransformOrigin = Vector2.Zero;
         }
 
         /// <summary>
@@ -219,25 +161,12 @@ namespace VL.Fu.Core.Layout
         }
 
         /// <summary>
-        /// Copies the staged Yoga style, which Yoga does and marks the node dirty for only if it differs,
-        /// and commits the styled transformation and its origin if they changed since the last pass.
+        /// Copies the staged Yoga style, which Yoga does and marks the node dirty for only if it differs.
         /// </summary>
         protected override unsafe void EndStyle()
         {
             if (_handle is not null)
                 _handle->CopyStyle(YogaStyleStage.Node);
-
-            if (_styledTransformOrigin != _committedTransformOrigin)
-            {
-                _committedTransformOrigin = _styledTransformOrigin;
-                SetTransformOrigin(_committedTransformOrigin);
-            }
-
-            if (_styledTransformation != _committedTransformation)
-            {
-                _committedTransformation = _styledTransformation;
-                SetTransformation(_committedTransformation);
-            }
 
             base.EndStyle();
         }
@@ -285,18 +214,21 @@ namespace VL.Fu.Core.Layout
         }
 
         /// <summary>
-        /// Called after <see cref="Layout"/> changed, during <see cref="CalculateLayout"/> on the root.
+        /// Called after the node's size or its place in the parent changed, during <see cref="CalculateLayout"/> on the root.
+        /// Both rectangles are in the parent's space, without any transformation.
         /// Parents are updated before their children, so a child sees its parent's new layout already.
-        /// <see cref="LocalTransformation"/> already includes the new position.
+        /// <see cref="OnPlacementChanged"/> already ran for the new position.
         /// </summary>
-        protected virtual void OnLayoutChanged(RectangleF oldLayout, RectangleF newLayout) { }
+        protected virtual void OnLayoutChanged(
+            RectangleF oldLayoutInParent,
+            RectangleF newLayoutInParent
+        ) { }
 
         /// <summary>
-        /// Called after <see cref="LocalTransformation"/> was rebuilt: when <see cref="Transformation"/> was set,
-        /// when <see cref="Layout"/> changed, and once when the node is laid out for the first time.
-        /// The place to update anything derived from it, so it is not recomputed every frame.
+        /// Called after <see cref="LayoutInParent"/> or <see cref="RootOrigin"/> changed, and once when the node is laid out
+        /// for the first time, before <see cref="OnLayoutChanged"/>. The place for anything that follows where the box is.
         /// </summary>
-        protected virtual void OnLocalTransformationChanged() { }
+        protected virtual void OnPlacementChanged() { }
 
         /// <summary>
         /// A node that was attached, moved or detached picks up the config of its new surroundings,
@@ -396,15 +328,15 @@ namespace VL.Fu.Core.Layout
                 _handle->GetComputedHeight()
             );
 
-            var changed = !IsSameLayout(layout, _layout);
+            var changed = !IsSameLayout(layout, _layoutInParent);
             if (!changed && _hasLayout)
                 return;
 
             // The first read also counts when Yoga left the node at its initial empty layout, since it becomes known now.
-            var old = _layout;
-            _layout = layout;
+            var old = _layoutInParent;
+            _layoutInParent = layout;
             _hasLayout = true;
-            UpdateLocalTransformation();
+            OnPlacementChanged();
 
             if (changed)
                 OnLayoutChanged(old, layout);
@@ -416,30 +348,7 @@ namespace VL.Fu.Core.Layout
                 return;
 
             _origin = origin;
-            UpdateLocalTransformation();
-        }
-
-        /// <summary>
-        /// The point <see cref="Transformation"/> turns and scales around, in the parent's space (the caller's for a root),
-        /// without the transformation: <see cref="LocalTransformation"/> is a move to it, then <see cref="Transformation"/>,
-        /// then the move back by <see cref="TransformOrigin"/>'s point in the node's box.
-        /// </summary>
-        internal Vector2 TransformPivotInParent => _origin + new Vector2(_layout.X, _layout.Y) + PivotInNode();
-
-        private Vector2 PivotInNode() =>
-            new((_transformOrigin.X + 1) / 2 * _layout.Width, (_transformOrigin.Y + 1) / 2 * _layout.Height);
-
-        private void UpdateLocalTransformation()
-        {
-            var pivot = PivotInNode();
-            var pivotInParent = TransformPivotInParent;
-
-            _localTransformation = SKMatrix
-                .CreateTranslation(pivotInParent.X, pivotInParent.Y)
-                .PreConcat(_transformation.ToSKMatrix())
-                .PreConcat(SKMatrix.CreateTranslation(-pivot.X, -pivot.Y));
-
-            OnLocalTransformationChanged();
+            OnPlacementChanged();
         }
 
         /// <summary>

@@ -47,9 +47,9 @@ namespace VL.Fu.Tests.Core.Rendering
                 base.Log(level, message, lifetime);
             }
 
-            protected override void OnLayoutChanged(RectangleF oldLayout, RectangleF newLayout)
+            protected override void OnLayoutChanged(RectangleF oldLayoutInParent, RectangleF newLayoutInParent)
             {
-                base.OnLayoutChanged(oldLayout, newLayout);
+                base.OnLayoutChanged(oldLayoutInParent, newLayoutInParent);
                 LayoutChanges++;
             }
 
@@ -155,7 +155,7 @@ namespace VL.Fu.Tests.Core.Rendering
                 b.SetTransformation(Matrix.Translation(5, 7, 0));
 
                 AssertRect(b.Bounds, 15, 17, 80, 80);
-                AssertRect(b.Layout, 10, 10, 80, 80);
+                AssertRect(b.LayoutInParent, 10, 10, 80, 80);
                 AssertRect(c.Bounds, 90, 10, 50, 80);
             }
         }
@@ -741,7 +741,7 @@ namespace VL.Fu.Tests.Core.Rendering
                 root.CalculateLayout();
 
                 Assert.AreEqual(1, b.Warnings.Count);
-                AssertRect(b.Layout, 10, 10, 80, 80);
+                AssertRect(b.LayoutInParent, 10, 10, 80, 80);
                 AssertRect(b.Bounds, 1, 2, 3, 4);
             }
         }

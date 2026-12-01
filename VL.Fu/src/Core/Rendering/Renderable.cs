@@ -4,6 +4,7 @@ using VL.Core;
 using VL.Core.Import;
 using VL.Fu.Core.Base;
 using VL.Fu.Core.Layout;
+using VL.Fu.Core.Transform;
 using VL.Fu.Core.Tree;
 using VL.Model;
 using VL.Skia;
@@ -15,7 +16,7 @@ namespace VL.Fu.Core.Rendering
     /// The rendering layer of the element chain: a node draws its <see cref="Layer"/> and then its children, in its own space.
     /// Notifications are added on top of it by <see cref="Interaction.IInteractive"/>, which makes the node a full VL.Skia layer.
     /// </summary>
-    public interface IRenderable : ILayoutable, IRendering
+    public interface IRenderable : ITransformable, IRendering
     {
         /// <summary>
         /// What the node draws below its children, in its own space with (0, 0) at its top-left corner.
@@ -29,7 +30,7 @@ namespace VL.Fu.Core.Rendering
     /// Draws the node and its subtree the way a VL.Skia group does, after the layout placed them.
     /// </summary>
     [ProcessNode(FragmentSelection = FragmentSelection.Explicit)]
-    public abstract class Renderable<TSelf> : Layoutable<TSelf>, IRenderable
+    public abstract class Renderable<TSelf> : Transformable<TSelf>, IRenderable
         where TSelf : class, ITraversable<TSelf>, IRenderable
     {
         private RectangleF? _explicitBounds;
@@ -43,7 +44,7 @@ namespace VL.Fu.Core.Rendering
         /// <summary>
         /// The node's rectangle in its parent's space, or in the caller's space for a root, like every VL.Skia layer.
         /// Bounds set with <see cref="SetBounds"/> are returned as they are, like VL.Skia's SetRender and InViewport do.
-        /// Otherwise they are computed from the layout and follow <see cref="ILayoutable.Transformation"/>,
+        /// Otherwise they are computed from the layout and follow <see cref="ITransformable.Transformation"/>,
         /// so a rotated node reports the box around it; null until the node was laid out, since its place is unknown before that.
         /// </summary>
         public RectangleF? Bounds => _explicitBounds ?? _computedBounds;

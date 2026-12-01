@@ -32,10 +32,10 @@ namespace VL.Fu.Tests.Core.Layout
                 base.Log(level, message, lifetime);
             }
 
-            protected override void OnLayoutChanged(RectangleF oldLayout, RectangleF newLayout)
+            protected override void OnLayoutChanged(RectangleF oldLayoutInParent, RectangleF newLayoutInParent)
             {
-                base.OnLayoutChanged(oldLayout, newLayout);
-                LayoutChanges.Add((oldLayout, newLayout));
+                base.OnLayoutChanged(oldLayoutInParent, newLayoutInParent);
+                LayoutChanges.Add((oldLayoutInParent, newLayoutInParent));
             }
 
             public override string ToString() => Name;
@@ -43,7 +43,8 @@ namespace VL.Fu.Tests.Core.Layout
 
         private static void AssertLayout(Box box, float x, float y, float width, float height)
         {
-            Assert.AreEqual(new RectangleF(x, y, width, height).ToString(), box.Layout.ToString(), $"layout of {box}");
+            Assert.AreEqual(new RectangleF(x, y, width, height).ToString(), box.LayoutInParent.ToString(), $"layout of {box}");
+            Assert.AreEqual(new RectangleF(0, 0, width, height).ToString(), box.Layout.ToString(), $"own box of {box}");
         }
 
         private static Spread<Box> S(params Box[] boxes) => Spread.Create(boxes);

@@ -1,5 +1,5 @@
-using VL.Fu.Core.Layout;
 using VL.Fu.Core.Styling;
+using VL.Fu.Core.Transform;
 using Stride.Core.Mathematics;
 
 namespace VL.Fu.Core.Styles
@@ -20,8 +20,8 @@ namespace VL.Fu.Core.Styles
             if (!float.IsFinite(Origin.X) || !float.IsFinite(Origin.Y))
                 throw new ArgumentOutOfRangeException(nameof(Origin), Origin, "Transform origin must be finite.");
 
-            // A node only styles itself, so an IFuNode here is a Fu node, which is layoutable.
-            ((Layoutable<IFuNode>)node).StageTransformOrigin(Origin);
+            // A node only styles itself, so an IFuNode here is a Fu node, which is transformable.
+            ((Transformable<IFuNode>)node).StageTransformOrigin(Origin);
         }
     }
 }

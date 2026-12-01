@@ -5,7 +5,6 @@ using VL.Core;
 using VL.Core.Import;
 using VL.Fu.Core.Base;
 using VL.Fu.Core.Constants;
-using VL.Fu.Core.Extensions;
 using VL.Fu.Core.Interaction;
 using VL.Fu.Core.Interaction.Recognizers;
 using VL.Lib.IO.Notifications;
@@ -45,8 +44,12 @@ namespace VL.Fu.Behaviors
     /// and fires none of these.
     /// </para>
     /// </remarks>
-    [ProcessNode(Name = "Transformable", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
-    public sealed class Transformable : NodeBase, IBehavior
+    [ProcessNode(
+        Name = "Transformable (Behaviour)",
+        HasStateOutput = true,
+        FragmentSelection = FragmentSelection.Explicit
+    )]
+    public sealed class TransformableNode : NodeBase, IBehavior
     {
         private readonly DragGestureRecognizer _drag = new();
         private readonly PinchGestureRecognizer _pinch = new();
@@ -82,7 +85,7 @@ namespace VL.Fu.Behaviors
         private Vector2 _pivotAtBegin = Vector2.Zero;
 
         [Fragment]
-        public Transformable([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
+        public TransformableNode([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
             : base(nodeContext) { }
 
         /// <summary>
@@ -240,7 +243,9 @@ namespace VL.Fu.Behaviors
                     OnGroup(group);
                     return false;
                 case PointerCaptureNotification capture when capture.Grants(this):
-                    return capture.Claim.Kind == GestureKind.Pinch ? OnPinchGranted(capture) : OnDragGranted(capture);
+                    return capture.Claim.Kind == GestureKind.Pinch
+                        ? OnPinchGranted(capture)
+                        : OnDragGranted(capture);
                 case PointerCancelNotification cancel:
                     OnCancelled(cancel);
                     return false;
@@ -256,7 +261,10 @@ namespace VL.Fu.Behaviors
             switch (pinch.Phase)
             {
                 case PinchPhase.Pressed:
-                    if (sample.WindowToParent is { } windowToParent && windowToParent.TryInvert(out var parentToWindow))
+                    if (
+                        sample.WindowToParent is { } windowToParent
+                        && windowToParent.TryInvert(out var parentToWindow)
+                    )
                     {
                         _pinchWindowToParent = windowToParent;
                         _pinchParentToWindow = parentToWindow;
@@ -375,7 +383,13 @@ namespace VL.Fu.Behaviors
             }
             else
             {
-                _bracket.Open(this, _isTransforming, _onTransformStart, _onTransformEnd, _onTransformCancel);
+                _bracket.Open(
+                    this,
+                    _isTransforming,
+                    _onTransformStart,
+                    _onTransformEnd,
+                    _onTransformCancel
+                );
             }
 
             return true;
@@ -394,7 +408,13 @@ namespace VL.Fu.Behaviors
             }
 
             var offset = _allowTranslate ? drag.OffsetInParent : Vector2.Zero;
-            _transformation?.EnsureValue(GestureMath.ComposeAboutPivot(in _matrixAtStart, _pivotAtStart, SKMatrix.CreateTranslation(offset.X, offset.Y)));
+            _transformation?.EnsureValue(
+                GestureMath.ComposeAboutPivot(
+                    in _matrixAtStart,
+                    _pivotAtStart,
+                    SKMatrix.CreateTranslation(offset.X, offset.Y)
+                )
+            );
         }
 
         /// <summary>
@@ -415,11 +435,20 @@ namespace VL.Fu.Behaviors
 
             if (_drive is { } transaction)
             {
-                transaction.Apply(notification, GestureMath.Conjugate(in delta, in _pinchParentToWindow, in _pinchWindowToParent));
+                transaction.Apply(
+                    notification,
+                    GestureMath.Conjugate(
+                        in delta,
+                        in _pinchParentToWindow,
+                        in _pinchWindowToParent
+                    )
+                );
                 return;
             }
 
-            _transformation?.EnsureValue(GestureMath.ComposeAboutPivot(in _matrixAtStart, _pivotAtStart, in delta));
+            _transformation?.EnsureValue(
+                GestureMath.ComposeAboutPivot(in _matrixAtStart, _pivotAtStart, in delta)
+            );
         }
 
         private void OnGroup(GroupManipulationNotification group)
@@ -431,7 +460,11 @@ namespace VL.Fu.Behaviors
                     if ((_dragGranted || _pinchGranted) && _drive is null)
                         return;
 
-                    if (group.Sender is FuNotificationSender { Node: var node } && group.Concerns(node) && group.Join(this))
+                    if (
+                        group.Sender is FuNotificationSender { Node: var node }
+                        && group.Concerns(node)
+                        && group.Join(this)
+                    )
                     {
                         _member = group.Transaction;
                         _matrixAtBegin = _transformation?.Value ?? Matrix.Identity;
@@ -440,7 +473,13 @@ namespace VL.Fu.Behaviors
                     return;
                 case GroupPhase.Apply when ReferenceEquals(_member, group.Transaction):
                     if (group.TryGetDelta(this, out var delta))
-                        _transformation?.EnsureValue(GestureMath.ComposeAboutPivot(in _matrixAtBegin, _pivotAtBegin, in delta));
+                        _transformation?.EnsureValue(
+                            GestureMath.ComposeAboutPivot(
+                                in _matrixAtBegin,
+                                _pivotAtBegin,
+                                in delta
+                            )
+                        );
                     return;
                 case GroupPhase.End when ReferenceEquals(_member, group.Transaction):
                     _member = null;
@@ -527,7 +566,10 @@ namespace VL.Fu.Behaviors
                 return false;
 
             var drag = _drag.Current;
-            if (!(drag.Phase != DragPhase.Idle && drag.PointerId == pointerId) && !PinchTracks(pointerId))
+            if (
+                !(drag.Phase != DragPhase.Idle && drag.PointerId == pointerId)
+                && !PinchTracks(pointerId)
+            )
                 return false;
 
             _drive = null;
@@ -612,7 +654,9 @@ namespace VL.Fu.Behaviors
         }
 
         private static Vector2 PivotOf(IInteractive node) =>
-            node is IInteractionNode interaction ? interaction.TransformPivotInParent : new Vector2(node.Layout.X, node.Layout.Y);
+            node is IInteractionNode interaction
+                ? interaction.TransformPivotInParent
+                : Vector2.Zero;
 
         private void WarnIfMovable(IInteractive node)
         {
@@ -625,7 +669,9 @@ namespace VL.Fu.Behaviors
                 if (behaviors[i] is Movable)
                 {
                     _warnedMovable = true;
-                    this.LogWarning("This node also has a Movable. Both move it, so use one of them.");
+                    this.LogWarning(
+                        "This node also has a Movable. Both move it, so use one of them."
+                    );
                     return;
                 }
             }

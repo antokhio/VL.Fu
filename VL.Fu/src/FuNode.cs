@@ -60,12 +60,14 @@ namespace VL.Fu
     }
 
     [ProcessNode(Name = "FuNode (Spectral)", HasStateOutput = true)]
-    public class FuNodeSpectral : FuNode
+    [Region(SupportedBorderControlPoints = ControlPointType.None)]
+    public class FuNodeSpectral : FuNode, IFuNode
     {
         [Fragment(Order = PinOrder.Children)]
         public FuNodeSpectral([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
             : base(nodeContext) { }
 
+        [Fragment(Order = PinOrder.Children)]
         public override void SetChildren(Spread<IFuNode> children)
         {
             base.SetChildren(children);

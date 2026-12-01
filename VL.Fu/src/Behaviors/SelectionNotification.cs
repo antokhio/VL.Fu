@@ -147,13 +147,15 @@ namespace VL.Fu.Behaviors
         /// The items that offered themselves, in the order they did: front-most first, children before their parents.
         /// Empty for every action but <see cref="SelectionAction.CollectItems"/>.
         /// </summary>
-        internal IReadOnlyList<SelectionItem> CollectedItems => _items ?? (IReadOnlyList<SelectionItem>)Array.Empty<SelectionItem>();
+        internal IReadOnlyList<SelectionItem> CollectedItems =>
+            _items ?? (IReadOnlyList<SelectionItem>)Array.Empty<SelectionItem>();
 
         /// <summary>
         /// Whether <see cref="Provider"/> is the nearest provider above <paramref name="item"/>, so the item should act on this notification.
         /// </summary>
         public bool Concerns(IInteractive item) =>
-            SelectionProvider.TryFind(item, out var provider, out _) && ReferenceEquals(provider, _provider);
+            SelectionProvider.TryFind(item, out var provider, out _)
+            && ReferenceEquals(provider, _provider);
 
         /// <summary>
         /// The box of the node receiving this notification, from its top-left corner to its layout size, as axis-aligned bounds
@@ -171,7 +173,7 @@ namespace VL.Fu.Behaviors
 
             var layout = sender.Node.Layout;
             var itemToProvider = itemToWindow.PostConcat(windowToProvider);
-            var mapped = itemToProvider.MapRect(SKRect.Create(0f, 0f, layout.Width, layout.Height));
+            var mapped = itemToProvider.MapRect(SKRect.Create(layout.Width, layout.Height));
             bounds = new RectangleF(mapped.Left, mapped.Top, mapped.Width, mapped.Height);
             return true;
         }
@@ -190,21 +192,40 @@ namespace VL.Fu.Behaviors
         /// </summary>
         public void Offer(IChannel<bool>? isSelected, object? kind = null)
         {
-            if (_items is null || Sender is not FuNotificationSender { Node: var node } || !Concerns(node))
+            if (
+                _items is null
+                || Sender is not FuNotificationSender { Node: var node }
+                || !Concerns(node)
+            )
                 return;
 
             RectangleF? bounds = TryGetItemBounds(out var b) ? b : null;
-            _items.Add(new SelectionItem(node, isSelected, isSelected?.Value ?? false, bounds, kind));
+            _items.Add(
+                new SelectionItem(node, isSelected, isSelected?.Value ?? false, bounds, kind)
+            );
         }
 
         /// <summary>
         /// Whether <paramref name="outer"/> fully contains <paramref name="inner"/> (C3). Touching edges count as inside.
         /// </summary>
         internal static bool Contains(RectangleF outer, RectangleF inner) =>
-            inner.Left >= outer.Left && inner.Top >= outer.Top && inner.Right <= outer.Right && inner.Bottom <= outer.Bottom;
+            inner.Left >= outer.Left
+            && inner.Top >= outer.Top
+            && inner.Right <= outer.Right
+            && inner.Bottom <= outer.Bottom;
 
         public override INotification WithSender(object sender) =>
-            new SelectionNotification(_provider, _action, _target, _area, _windowToProvider, _bounds, _items, ModifierKeys, sender);
+            new SelectionNotification(
+                _provider,
+                _action,
+                _target,
+                _area,
+                _windowToProvider,
+                _bounds,
+                _items,
+                ModifierKeys,
+                sender
+            );
 
         public override INotification Transform(INotificationSpaceTransformer transformer) => this;
 
@@ -219,7 +240,12 @@ namespace VL.Fu.Behaviors
 
             public void Include(RectangleF bounds)
             {
-                if (!float.IsFinite(bounds.X) || !float.IsFinite(bounds.Y) || !float.IsFinite(bounds.Width) || !float.IsFinite(bounds.Height))
+                if (
+                    !float.IsFinite(bounds.X)
+                    || !float.IsFinite(bounds.Y)
+                    || !float.IsFinite(bounds.Width)
+                    || !float.IsFinite(bounds.Height)
+                )
                     return;
 
                 if (_value is not { } current)

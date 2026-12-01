@@ -9,7 +9,7 @@
 
 ### 1.1 How `Renderable<TSelf>` and `RegionProvider` Work Today
 * **Transform & Coordinate Space ([Renderable.cs](../../VL.Fu/src/Core/Rendering/Renderable.cs), [Layoutable.cs](../../VL.Fu/src/Core/Layout/Layoutable.cs)):**
-  * `LocalTransformation` is `Translate(origin.X + Layout.X, origin.Y + Layout.Y) · Transformation`.
+  * `LocalTransformation` is `Translate(origin.X + LayoutInParent.X, origin.Y + LayoutInParent.Y) · Transformation`. `LayoutInParent` is internal; the public `Layout` is the node's own box, `(0, 0, width, height)`.
   * In `Render(CallerInfo caller)`:
     1. A root node (`Parent is null`) captures the caller's viewport into its caller space (`inv(caller.Transformation).MapRect(caller.ViewportBounds)`), used on the next `Update() -> CalculateRootLayout()` (1-frame viewport follow, unless explicit `SetBounds` is set). A tooltip caller (`caller.IsTooltip`) is skipped: vvvv's `LayerViewer` frames the tooltip around `Bounds`, so its viewport would feed the root's own bounds back, 5% larger each frame (see [summary-vl-skia-tooltip-hde.md](summary-vl-skia-tooltip-hde.md)).
     2. Early-exits if `!HasLayout || !IsDisplayed` (`_handle->GetDisplay() != YGDisplay.None`).

@@ -65,7 +65,7 @@ namespace VL.Fu.Tests.Styles
                     children[i].SetStyle(childStyles[i]);
 
                 root.CalculateLayout();
-                return children.Select(c => c.Layout).ToArray();
+                return children.Select(c => c.LayoutInParent).ToArray();
             }
             finally
             {
@@ -122,6 +122,12 @@ namespace VL.Fu.Tests.Styles
             Assert.IsNull(new SetRowGapNode(null!).Output);
             Assert.IsNull(new SetColumnGapNode(null!).Output);
             Assert.IsNull(new SetTransformNode(null!).Output);
+            Assert.IsNull(new SetAnchorXNode(null!).Output);
+            Assert.IsNull(new SetAnchorXRatioNode(null!).Output);
+            Assert.IsNull(new SetAnchorYNode(null!).Output);
+            Assert.IsNull(new SetAnchorYRatioNode(null!).Output);
+            Assert.IsNull(new SetAnchorNode(null!).Output);
+            Assert.IsNull(new SetAnchorRatioNode(null!).Output);
             Assert.IsNull(new CombineNode(null!).Output);
             Assert.IsNull(new SetFlexDirectionNode(null!).Output);
             Assert.IsNull(new SetFlexWrapNode(null!).Output);
@@ -452,11 +458,11 @@ namespace VL.Fu.Tests.Styles
 
             root.SetStyle(column.Output);
             root.CalculateLayout();
-            Assert.AreEqual(40f, b.Layout.X);
+            Assert.AreEqual(40f, b.LayoutInParent.X);
 
             root.SetStyle(all.Output);
             root.CalculateLayout();
-            Assert.AreEqual(20f, b.Layout.X);
+            Assert.AreEqual(20f, b.LayoutInParent.X);
         }
 
         [TestMethod]
@@ -538,6 +544,140 @@ namespace VL.Fu.Tests.Styles
 
             Assert.AreSame(first.Output, second.Output);
             Assert.AreEqual(new Stride.Core.Mathematics.Vector2(1, 1), node.TransformOrigin);
+        }
+
+        /// <summary>
+        /// Lays out a lone 100 by 40 node styled with <paramref name="anchor"/> and returns its box in the parent's space.
+        /// </summary>
+        private static Stride.Core.Mathematics.RectangleF AnchoredBox(IStyle? anchor)
+        {
+            using var node = new Node();
+            node.SetStyle(Combine(Size(100, 40), anchor));
+            node.CalculateLayout();
+            return node.BoxInParent;
+        }
+
+        [TestMethod]
+        public void SetAnchor_MovesTheBoxByUnits()
+        {
+            var anchor = new SetAnchorNode(null!);
+
+            anchor.SetAnchor(new Stride.Core.Mathematics.Vector2(10, 5));
+
+            Assert.AreEqual(new Stride.Core.Mathematics.RectangleF(-10, -5, 100, 40), AnchoredBox(anchor.Output));
+        }
+
+        [TestMethod]
+        public void SetAnchorRatio_MovesTheBoxByRatioOfSize()
+        {
+            var anchor = new SetAnchorRatioNode(null!);
+
+            anchor.SetAnchorRatio(new Stride.Core.Mathematics.Vector2(0.5f, 1));
+
+            Assert.AreEqual(new Stride.Core.Mathematics.RectangleF(-50, -40, 100, 40), AnchoredBox(anchor.Output));
+        }
+
+        [TestMethod]
+        public void SetAnchor_LaterSetterWins()
+        {
+            var first = new SetAnchorRatioNode(null!);
+            first.SetAnchorRatio(new Stride.Core.Mathematics.Vector2(0.5f, 0.5f));
+            var second = new SetAnchorNode(null!);
+            second.SetInput(S(first.Output));
+
+            second.SetAnchor(new Stride.Core.Mathematics.Vector2(10, 5));
+
+            Assert.AreEqual(new Stride.Core.Mathematics.RectangleF(-10, -5, 100, 40), AnchoredBox(second.Output));
+        }
+
+        [TestMethod]
+        public void SetAnchor_NoValue_PassesInputThrough()
+        {
+            var first = new SetAnchorNode(null!);
+            first.SetAnchor(new Stride.Core.Mathematics.Vector2(10, 5));
+            var second = new SetAnchorRatioNode(null!);
+            second.SetInput(S(first.Output));
+
+            second.SetAnchorRatio();
+
+            Assert.AreSame(first.Output, second.Output);
+        }
+
+        [TestMethod]
+        public void SetAnchor_NonFinite_EarlierSetterHolds()
+        {
+            var first = new SetAnchorNode(null!);
+            first.SetAnchor(new Stride.Core.Mathematics.Vector2(10, 5));
+            var second = new SetAnchorRatioNode(null!);
+            second.SetInput(S(first.Output));
+
+            second.SetAnchorRatio(new Stride.Core.Mathematics.Vector2(float.NaN, 0));
+
+            Assert.AreSame(first.Output, second.Output);
+            Assert.AreEqual(new Stride.Core.Mathematics.RectangleF(-10, -5, 100, 40), AnchoredBox(second.Output));
+        }
+
+        [TestMethod]
+        public void SetAnchorXAndY_SetOneAxisEachByUnits()
+        {
+            var x = new SetAnchorXNode(null!);
+            x.SetAnchorX(10f);
+            var y = new SetAnchorYNode(null!);
+            y.SetInput(S(x.Output));
+
+            y.SetAnchorY(5f);
+
+            Assert.AreEqual(new Stride.Core.Mathematics.RectangleF(-10, -5, 100, 40), AnchoredBox(y.Output));
+        }
+
+        [TestMethod]
+        public void SetAnchorXAndYRatio_SetOneAxisEachByRatioOfSize()
+        {
+            var x = new SetAnchorXRatioNode(null!);
+            x.SetAnchorXRatio(0.5f);
+            var y = new SetAnchorYRatioNode(null!);
+            y.SetInput(S(x.Output));
+
+            y.SetAnchorYRatio(1f);
+
+            Assert.AreEqual(new Stride.Core.Mathematics.RectangleF(-50, -40, 100, 40), AnchoredBox(y.Output));
+        }
+
+        [TestMethod]
+        public void SetAnchorY_KeepsAnEarlierX()
+        {
+            var anchor = new SetAnchorNode(null!);
+            anchor.SetAnchor(new Stride.Core.Mathematics.Vector2(10, 5));
+            var y = new SetAnchorYRatioNode(null!);
+            y.SetInput(S(anchor.Output));
+
+            y.SetAnchorYRatio(0.5f);
+
+            Assert.AreEqual(new Stride.Core.Mathematics.RectangleF(-10, -20, 100, 40), AnchoredBox(y.Output));
+        }
+
+        [TestMethod]
+        public void SetAnchorX_NonFinite_EarlierSetterHolds()
+        {
+            var first = new SetAnchorXNode(null!);
+            first.SetAnchorX(10f);
+            var second = new SetAnchorXRatioNode(null!);
+            second.SetInput(S(first.Output));
+
+            second.SetAnchorXRatio(float.NaN);
+
+            Assert.AreSame(first.Output, second.Output);
+        }
+
+        [TestMethod]
+        public void SetAnchor_LeavesSiblingsInPlace()
+        {
+            var anchor = new SetAnchorRatioNode(null!);
+            anchor.SetAnchorRatio(new Stride.Core.Mathematics.Vector2(0.5f, 0.5f));
+
+            var layouts = LayOut(Size(300, 100), Combine(Size(100, 40), anchor.Output), Size(100, 40));
+
+            Assert.AreEqual(100, layouts[1].X);
         }
 
         [TestMethod]

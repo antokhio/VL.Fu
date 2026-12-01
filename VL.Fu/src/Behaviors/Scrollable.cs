@@ -293,11 +293,11 @@ namespace VL.Fu.Behaviors
         {
             low = high = Vector2.Zero;
             var children = node.Children;
-            if (children.Count == 0 || node is not IInteractionNode viewportNode || children[0] is not ILayoutable first)
+            if (children.Count == 0 || node is not IInteractionNode viewportNode || children[0] is not IInteractionNode first)
                 return false;
 
-            var content = first.Layout;
-            var viewport = viewportNode.ClipArea ?? new RectangleF(0f, 0f, node.Layout.Width, node.Layout.Height);
+            var content = first.BoxInParent;
+            var viewport = viewportNode.ClipArea ?? node.Layout;
             low = new Vector2(MathF.Min(0f, content.Left - viewport.Left), MathF.Min(0f, content.Top - viewport.Top));
             high = new Vector2(MathF.Max(0f, content.Right - viewport.Right), MathF.Max(0f, content.Bottom - viewport.Bottom));
             return true;

@@ -217,8 +217,8 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var back = new Recorder<Matrix>(Matrix.Identity);
             using var front = new Recorder<Matrix>(Matrix.Identity);
-            var backTransformable = new Transformable(null!);
-            var frontTransformable = new Transformable(null!);
+            var backTransformable = new TransformableNode(null!);
+            var frontTransformable = new TransformableNode(null!);
             backTransformable.SetTransformation(back.Channel);
             frontTransformable.SetTransformation(front.Channel);
             using var g = new Group(backTransformable, frontTransformable, withChild: true);

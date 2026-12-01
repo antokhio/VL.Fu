@@ -130,6 +130,8 @@ namespace VL.Fu.Core.Interaction
 
         Vector2 IInteractionNode.TransformPivotInParent => TransformPivotInParent;
 
+        RectangleF IInteractionNode.BoxInParent => BoxInParent;
+
         RectangleF? IInteractionNode.ClipArea => ClipArea;
 
         /// <summary>
@@ -168,8 +170,7 @@ namespace VL.Fu.Core.Interaction
                 }
             }
 
-            var layout = Layout;
-            if (Contains(new RectangleF(0, 0, layout.Width, layout.Height), local))
+            if (Contains(Layout, local))
                 return true;
 
             path.RemoveAt(path.Count - 1);

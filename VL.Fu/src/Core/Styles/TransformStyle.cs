@@ -1,5 +1,5 @@
-using VL.Fu.Core.Layout;
 using VL.Fu.Core.Styling;
+using VL.Fu.Core.Transform;
 using Stride.Core.Mathematics;
 
 namespace VL.Fu.Core.Styles
@@ -14,7 +14,7 @@ namespace VL.Fu.Core.Styles
     /// </remarks>
     public sealed record TransformStyle(IReadOnlyList<IStyle> Inputs, Matrix Transform) : Style<IFuNode>(Inputs)
     {
-        // A node only styles itself, so an IFuNode here is a Fu node, which is layoutable.
-        public override void Build(IFuNode node) => ((Layoutable<IFuNode>)node).StageTransformation(Transform);
+        // A node only styles itself, so an IFuNode here is a Fu node, which is transformable.
+        public override void Build(IFuNode node) => ((Transformable<IFuNode>)node).StageTransformation(Transform);
     }
 }

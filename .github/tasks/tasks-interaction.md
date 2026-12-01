@@ -19,3 +19,6 @@ The design and the phase plan are in [summary-interaction-v2.md](../summaries/su
 | N10b | Hierarchical marquee: the provider resolves every selection change and selects the outermost covered items; deselects before selects | [task-interaction-10b-hierarchical-marquee.md](task-interaction-10b-hierarchical-marquee.md) | N7 | done |
 | N10c | Selection kind: `Selectable.Kind`, one kind per selection, the combined marquee order | [task-interaction-10c-selection-kind.md](task-interaction-10c-selection-kind.md) | N10b | done |
 | N11 | Docs | | N10c | |
+| N12 | Top-left transform origin: offset plus ratio like the anchor, `SetTransformOrigin` and `SetTransformOrigin (Ratio)`, no −1..1 | [task-interaction-12-transform-origin.md](task-interaction-12-transform-origin.md) | none | spec |
+| N13 | Canvas limits and fit: zoom limits relative to the fit scale, a `Fit` trigger with area and margin | [task-interaction-13-canvas-limits-fit.md](task-interaction-13-canvas-limits-fit.md) | N12, N14 | spec |
+| N14 | Selection timing: a frame pass after the patch applies, settled and on-time selection bounds, a live marquee | [task-interaction-14-selection-timing.md](task-interaction-14-selection-timing.md) | N10c | spec |

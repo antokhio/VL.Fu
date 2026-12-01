@@ -423,9 +423,9 @@ namespace VL.Fu.Tests.Behaviors
             return movable;
         }
 
-        private static Transformable Transformable(ChannelLog log, Func<Matrix, string> format)
+        private static TransformableNode Transformable(ChannelLog log, Func<Matrix, string> format)
         {
-            var transformable = new Transformable(null!);
+            var transformable = new TransformableNode(null!);
             transformable.SetTransformation(log.Watch("Transformation", Matrix.Identity, format));
             transformable.SetIsTransforming(log.Watch("IsTransforming", false));
             transformable.SetOnTransformStart(log.Bang("OnTransformStart"));

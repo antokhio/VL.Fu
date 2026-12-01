@@ -15,10 +15,13 @@ namespace VL.Fu.Core.Interaction
         bool IsHitTestable { get; }
 
         /// <summary>
-        /// The point <see cref="Layout.ILayoutable.Transformation"/> turns and scales around, in the parent's space,
+        /// The point <see cref="Transform.ITransformable.Transformation"/> turns and scales around, in the parent's space,
         /// leaving the transformation out. A behavior that changes the transformation about another point compensates with it.
         /// </summary>
         Vector2 TransformPivotInParent { get; }
+
+        /// <inheritdoc cref="Transform.Transformable{TSelf}.BoxInParent"/>
+        RectangleF BoxInParent { get; }
 
         /// <summary>
         /// The area the node's children are clipped to, in its own space: its padding box.

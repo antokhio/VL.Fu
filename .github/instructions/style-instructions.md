@@ -30,7 +30,7 @@ Pick the base:
 * `YogaStyle`: for anything that ends up in the Yoga style; override `unsafe void Build(YGNode* node)`.
 * `Style<TNode>`: for values owned by Fu nodes, written through their staging API; override `void Build(TNode node)`.
   * Target `IFuNode`, the type every node of a Fu tree has, not a generic layer like `Layoutable<T>` or a concrete class.
-  * Staging methods on core layers are `internal` (e.g. `StageTransformation`); reach them by casting to the closed layer: `((Layoutable<IFuNode>)node).StageTransformation(Transform)`. The cast is safe, since a node only styles itself.
+  * Staging methods on core layers are `internal` (e.g. `StageTransformation`); reach them by casting to the closed layer: `((Transformable<IFuNode>)node).StageTransformation(Transform)`. The cast is safe, since a node only styles itself.
   * On a node that isn't a `TNode`, the pass logs "X only styles TNode nodes" and skips the instruction.
 
 ```csharp
