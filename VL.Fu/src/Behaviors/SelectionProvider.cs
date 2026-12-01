@@ -460,13 +460,13 @@ namespace VL.Fu.Behaviors
 
         /// <summary>
         /// Sends <paramref name="action"/> about <paramref name="target"/> into the subtree of <paramref name="providerNode"/>,
-        /// on behalf of the item receiving <paramref name="notification"/>.
+        /// on behalf of the behavior receiving <paramref name="notification"/>. <see cref="SelectionAction.Clear"/> has no target.
         /// </summary>
         internal void Send(
             INotification notification,
             IInteractive providerNode,
             SelectionAction action,
-            IInteractive target,
+            IInteractive? target,
             Keys modifiers
         ) =>
             notification.DispatchInto(
