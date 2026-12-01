@@ -1,10 +1,10 @@
 # VL.Fu canvas requirements: evaluation and open questions
 
-Status: waiting for decisions. Answers [requirements-vl-fu-canvas.md](requirements-vl-fu-canvas.md), step 1.
+Status: **delivered**. R1–R3 are implemented and V1/V2 are tested; see [As delivered](#as-delivered) at the end.
+Answers [requirements-vl-fu-canvas.md](requirements-vl-fu-canvas.md), step 1.
 
-This is the VL.Fu side's evaluation of R1–R3, V1 and V2. No library code has changed. The V1/V2 tests
-are written and pass. The questions below need a decision from the hosting side (LidarKit) before the
-specs are written. Answer inline under each question; a short "yes, as recommended" is enough.
+This is the VL.Fu side's evaluation of R1–R3, V1 and V2, the hosting side's (LidarKit) answers, and what was
+built from them. The evaluation and the questions below are kept as they were asked.
 
 ---
 
@@ -12,9 +12,9 @@ specs are written. Answer inline under each question; a short "yes, as recommend
 
 | # | Requirement | Status | Summary |
 |---|---|---|---|
-| R1 | Begin/end/cancel signals around a move | **Partly met** | Group moves already run Begin, Apply, End and Cancel internally, but nothing exposes them to a patch. A `Movable` or `Transformable` moving alone has no bracket at all. |
-| R2 | A marquee selects only the outermost covered item | **Missing** | Each `Selectable` tests only its own box against the marquee. |
-| R3 | One kind per selection | **Missing** | `Selectable` has no kind; writes happen in tree order, so a select can come before a deselect within one pass. |
+| R1 | Begin/end/cancel signals around a move | **Done** (was partly met) | Group moves already run Begin, Apply, End and Cancel internally, but nothing exposes them to a patch. A `Movable` or `Transformable` moving alone has no bracket at all. |
+| R2 | A marquee selects only the outermost covered item | **Done** (was missing) | Each `Selectable` tests only its own box against the marquee. |
+| R3 | One kind per selection | **Done** (was missing) | `Selectable` has no kind; writes happen in tree order, so a select can come before a deselect within one pass. |
 | V1 | `Movable` under a rotated and moved parent | **Met** | Tested, see below. |
 | V2 | Bounds and marquee under rotation and counter-scale | **Met** | Tested, see below. |
 | D1 | Rotate grip | Deferred | Context only; the R1 and R3 proposals below don't rule it out. |
@@ -254,3 +254,100 @@ because rig A hid them in step 3.
 re-check the selection; the next selection pass applies the rules. Reply only if that's wrong.
 
 > Answer: fine. LidarKit's kinds are entry types and never change on a living item.
+
+---
+
+## As delivered
+
+For the hosting side. Everything below is on VL.Fu's branch `v6/interaction-v1`; the solution builds and all
+596 tests in `VL.Fu.Tests` pass. No pins were renamed or removed, so a patch that doesn't connect the new pins
+behaves as before, apart from the write order noted under R2.
+
+| # | Commit | Spec | Tests |
+|---|---|---|---|
+| R1 | `82905e9` | [task-interaction-10a-gesture-brackets.md](../tasks/task-interaction-10a-gesture-brackets.md) | `GestureBracketTests`, `DispatcherTests` |
+| R2 | `ce53ab7` | [task-interaction-10b-hierarchical-marquee.md](../tasks/task-interaction-10b-hierarchical-marquee.md) | `SelectionResolverTests`, `MarqueeHierarchyTests` |
+| R3 | `489e8d7` | [task-interaction-10c-selection-kind.md](../tasks/task-interaction-10c-selection-kind.md) | `SelectionResolverTests`, `SelectionKindTests` |
+| V1, V2 | `82905e9` | this file | `CanvasHostingTests` |
+
+### R1. Gesture brackets
+
+New input pins, all `IChannel<…>`; connect the ones you need:
+
+| Role | `Draggable` | `Movable` | `Transformable` | `SelectionProvider` |
+|---|---|---|---|---|
+| Running (`bool`) | `IsDragging` | `IsMoving` | `IsTransforming` | `IsManipulating` |
+| Start (`Unit`) | `OnDragStart` | `OnMoveStart` | `OnTransformStart` | `OnManipulationStart` |
+| End (`Unit`) | `OnDragEnd` | `OnMoveEnd` | `OnTransformEnd` | `OnManipulationEnd` |
+| Cancel (`Unit`) | `OnDragCancel` | `OnMoveCancel` | `OnTransformCancel` | `OnManipulationCancel` |
+
+`IsDragging`, `OnDragStart` and `OnDragEnd` existed already; the other thirteen are new.
+
+Every signal is a write to your channel, made inside the notification that causes it, in the same
+frame, never a value polled each frame:
+
+| Moment | Order |
+|---|---|
+| Start | the bool rises → the start bang fires → the first value is written |
+| End | the last value is written → the bool falls → the end bang fires |
+| Cancel | the restored value is written → the bool falls → the cancel bang fires |
+
+Exactly one bracket fires per gesture:
+- A `Movable` or `Transformable` moving alone (not selected, or no enabled provider above it): its own.
+- Any gesture on a selected item under an enabled provider, even a group of one, and a drag inside
+  `SelectionBounds`: the provider's only. The members' and the driver's brackets don't fire.
+- A marquee and a click fire no bracket; they change the selection, not the items.
+- A press released under the drag threshold fires nothing.
+
+Things to know:
+- A `Transformable` drag that turns into a pinch is two brackets: the drag ends, the pinch starts.
+  Cancelling the pinch restores to where the drag left the node.
+- `Draggable` now writes its first `Offset` after `IsDragging` rises and `OnDragStart` fires; before,
+  it wrote the offset first. Its cancel is unchanged otherwise and now also fires `OnDragCancel`.
+- A bracket closes on the channels it opened on, so swapping a channel mid-gesture never leaves a
+  `true` on the old one. Swapping a channel on `Draggable`, `Movable` or `Transformable` cancels the
+  gesture; swapping one of the provider's doesn't.
+
+### R2. Hierarchical marquee
+
+- A marquee selects the **outermost** items it fully covers: a covered item hides every item below it
+  that is covered too, in Replace, Shift and Ctrl alike. A covered child of an uncovered parent is
+  selected.
+- "Below" means below in the node tree, counting only enabled `Selectable`s of the same provider. A
+  disabled `Selectable`, or an item of a nested provider, hides nothing.
+- Coverage uses the item's axis-aligned box on screen, as agreed under V2.
+- **Write order changed.** The provider now decides every selection change and writes the channels
+  itself: every `false` before any `true`. Before, items wrote in tree order, so a click moving the
+  selection from A to B could write `B true` before `A false`. Now it is always `A false`, `B true`.
+- A patched item (no `Selectable`) takes part by answering the provider's query: on a
+  `SelectionNotification` whose `Action` is `CollectItems`, call `Offer(isSelected, kind)` with its
+  channel. The provider writes that channel like any other item's.
+
+### R3. One kind per selection
+
+- New input pin on `Selectable`: `Kind` (`object`, default null). Kinds are compared with `Equals`,
+  so a `System.Type`, an enum or a string all work. Null matches every kind, so a scene without kinds
+  selects as before.
+- The **current kind** is the kind of the front-most selected item that has one. If your patch writes
+  `IsSelected` for two kinds at once, the front-most decides until the next plain click or marquee.
+- Clicks: a plain click replaces the selection whatever its kind. Shift or Ctrl on an item of another
+  kind selects nothing; Ctrl still deselects a selected item of any kind. A Shift- or Ctrl-drag on an
+  item of another kind moves that item alone, with its own bracket.
+- Marquee, in order (Q10, F2, F3):
+  1. If some covered items match the current kind, the outermost of those. Items of other kinds hide
+     nothing here, so a marquee over a whole polygon keeps selecting its vertices while vertices are
+     selected.
+  2. Otherwise, with Shift or Ctrl and a current kind, nothing.
+  3. Otherwise, the outermost covered items, filtered to the kind of the shallowest of them (fewest
+     selectable ancestors under the provider, front-most to break a tie). In the F3 example only rig A
+     is selected.
+  4. Replace makes the result the selection; Shift adds it; Ctrl flips it.
+- Changing a `Kind` leaves the current selection alone (F4).
+- With the R2 write order, an observer never sees two kinds selected at once.
+
+### Not done
+
+- **D1, the rotate grip**: deferred, as asked. R1 and R3 leave room for it: it would drive a group
+  like the provider's drag does, so it would bracket on the provider, and kinds don't constrain it.
+- **Re-checking the selection when a kind changes** (F4): not needed for LidarKit.
+- **A bracket around a selection change** (a click or marquee as one undo step): not asked for.
