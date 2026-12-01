@@ -51,13 +51,13 @@ namespace VL.Fu.Tests.Behaviors
 
         [TestMethod]
         [DataRow(0f, 0f)]
-        [DataRow(-1f, -1f)]
-        public void Pinch_KeepsWhatIsUnderTheTouchesUnderThem_WhateverTheOrigin(float originX, float originY)
+        [DataRow(0.5f, 0.5f)]
+        public void Pinch_KeepsWhatIsUnderTheTouchesUnderThem_WhateverTheOrigin(float ratioX, float ratioY)
         {
             using var scene = new BehaviorScene();
             using var transformation = new Recorder<Matrix>(Matrix.Identity);
-            var origin = new Vector2(originX, originY);
-            scene.Front.SetTransformOrigin(origin);
+            var origin = new Vector2(ratioX, ratioY);
+            scene.Front.SetTransformOrigin(Vector2.Zero, origin);
             scene.Attach(scene.Front, Connect(new TransformableBehavior(null!), transformation));
 
             scene.TouchDown(7, 45, 45);
@@ -188,7 +188,8 @@ namespace VL.Fu.Tests.Behaviors
 
         /// <summary>
         /// Where Front shows <paramref name="pointInNode"/> on screen with <paramref name="transformation"/> applied about
-        /// the pivot that <paramref name="origin"/> picks: the pivot's place in the parent plus the transformed way to the point.
+        /// the pivot at the ratio <paramref name="origin"/> of its size, (0, 0) the top-left corner and the default:
+        /// the pivot's place in the parent plus the transformed way to the point.
         /// </summary>
         internal static Vector2 Shown(Matrix transformation, Vector2 origin, Vector2 pointInNode) =>
             Shown(FrontPosition, FrontSize, transformation, origin, pointInNode);
@@ -196,7 +197,7 @@ namespace VL.Fu.Tests.Behaviors
         /// <inheritdoc cref="Shown(Matrix, Vector2, Vector2)"/>
         internal static Vector2 Shown(Vector2 position, float size, Matrix transformation, Vector2 origin, Vector2 pointInNode)
         {
-            var pivot = (origin + Vector2.One) / 2 * size;
+            var pivot = origin * size;
             return position + pivot + Vector2.TransformCoordinate(pointInNode - pivot, transformation);
         }
 

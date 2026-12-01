@@ -75,6 +75,7 @@ namespace VL.Fu.Tests.Behaviors
             scene.Attach(scene.Front, Connect(new CanvasProvider(null!), view));
 
             // Front is scaled by half about its center (50, 50), so 10 pixels are 20 of its units.
+            scene.Front.SetTransformOrigin(Vector2.Zero, new Vector2(0.5f, 0.5f));
             scene.Front.SetTransformation(Matrix.Scaling(0.5f, 0.5f, 1));
 
             scene.Down(55, 55, MouseButtons.Right);
@@ -85,13 +86,13 @@ namespace VL.Fu.Tests.Behaviors
 
         [TestMethod]
         [DataRow(0f, 0f)]
-        [DataRow(-1f, -1f)]
-        public void Wheel_ZoomsAboutTheCursor_WhateverTheOrigin(float originX, float originY)
+        [DataRow(0.5f, 0.5f)]
+        public void Wheel_ZoomsAboutTheCursor_WhateverTheOrigin(float ratioX, float ratioY)
         {
             using var scene = new BehaviorScene();
             using var view = new Recorder<Matrix>(Matrix.Identity);
-            var origin = new Vector2(originX, originY);
-            scene.Child.SetTransformOrigin(origin);
+            var origin = new Vector2(ratioX, ratioY);
+            scene.Child.SetTransformOrigin(Vector2.Zero, origin);
             scene.Attach(scene.Front, Connect(new CanvasProvider(null!), view));
 
             Assert.IsTrue(scene.Wheel(45, 45, 1));
@@ -99,6 +100,21 @@ namespace VL.Fu.Tests.Behaviors
             Assert.AreEqual(1.2f, GestureMath.ScaleOf(view.Value), 1e-5f);
             AssertClose(new Vector2(45, 45), Shown(view.Value, origin, new Vector2(15, 15)));
             AssertClose(new Vector2(27, 27), Shown(view.Value, origin, Vector2.Zero));
+        }
+
+        [TestMethod]
+        public void Wheel_ContentThatGrowsBetweenSteps_KeepsTheCursorPoint_WithTheDefaultOrigin()
+        {
+            using var scene = new BehaviorScene();
+            using var view = new Recorder<Matrix>(Matrix.Identity);
+            scene.Attach(scene.Front, Connect(new CanvasProvider(null!), view));
+
+            scene.Wheel(45, 45, 1);
+            scene.Resize(scene.Child, 30, 30);
+            scene.Wheel(45, 45, 1);
+
+            Assert.AreEqual(1.44f, GestureMath.ScaleOf(view.Value), 1e-5f);
+            AssertClose(new Vector2(45, 45), Shown(view.Value, Vector2.Zero, new Vector2(15, 15)));
         }
 
         [TestMethod]
@@ -171,13 +187,13 @@ namespace VL.Fu.Tests.Behaviors
 
         [TestMethod]
         [DataRow(0f, 0f)]
-        [DataRow(-1f, -1f)]
-        public void Pinch_KeepsWhatIsUnderTheTouchesUnderThem_WhateverTheOrigin(float originX, float originY)
+        [DataRow(0.5f, 0.5f)]
+        public void Pinch_KeepsWhatIsUnderTheTouchesUnderThem_WhateverTheOrigin(float ratioX, float ratioY)
         {
             using var scene = new BehaviorScene();
             using var view = new Recorder<Matrix>(Matrix.Identity);
-            var origin = new Vector2(originX, originY);
-            scene.Child.SetTransformOrigin(origin);
+            var origin = new Vector2(ratioX, ratioY);
+            scene.Child.SetTransformOrigin(Vector2.Zero, origin);
             scene.Attach(scene.Front, Connect(new CanvasProvider(null!), view));
 
             scene.TouchDown(7, 45, 45);

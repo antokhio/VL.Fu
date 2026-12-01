@@ -202,6 +202,7 @@ namespace VL.Fu.Tests.Behaviors
             using var scene = Tall(offset, out _);
 
             // Front is scaled by half about its center (50, 50), so 10 pixels are 20 of its units.
+            scene.Front.SetTransformOrigin(Vector2.Zero, new Vector2(0.5f, 0.5f));
             scene.Front.SetTransformation(Matrix.Scaling(0.5f, 0.5f, 1));
 
             scene.TouchDown(7, 50, 55);

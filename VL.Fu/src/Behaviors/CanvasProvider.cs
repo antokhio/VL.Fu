@@ -23,8 +23,8 @@ namespace VL.Fu.Behaviors
     /// <remarks>
     /// <para>
     /// The content is the node's first child. Changes are applied about the content's transform origin, so the point under
-    /// the cursor or the touches stays under them whatever origin the content has. Give the content a fixed size, or the origin
-    /// (−1, −1), so that pivot doesn't move when the content grows.
+    /// the cursor or the touches stays under them whatever origin the content has. The default origin, the top-left corner,
+    /// doesn't move when the content grows; a ratio origin does, which shifts a zoomed view.
     /// </para>
     /// <para>
     /// The view only scales and translates, and the scale stays between the limits of <see cref="SetZoom"/>. With a

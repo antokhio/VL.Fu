@@ -247,7 +247,8 @@ namespace VL.Fu.Tests.Behaviors
             scene.AddChild(scene.Child, 0, 0, 10, 10);
             scene.Frame();
 
-            AssertClose(Matrix.Scaling(2, 2, 1), view.Value);
+            // Scaled about the content's top-left corner, then moved so (5, 5) stays in the middle.
+            AssertClose(Matrix.Scaling(2, 2, 1) * Matrix.Translation(-5, -5, 0), view.Value);
             Assert.IsFalse(WantsFrame(canvas));
         }
 

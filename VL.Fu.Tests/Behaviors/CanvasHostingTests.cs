@@ -108,6 +108,8 @@ namespace VL.Fu.Tests.Behaviors
             scene.Attach(scene.Child, Item(selected));
 
             // Front doubles about its center, and Child halves about its own, so it stays 10 × 10 pixels: (15, 15) to (25, 25).
+            scene.Front.SetTransformOrigin(Vector2.Zero, new Vector2(0.5f, 0.5f));
+            scene.Child.SetTransformOrigin(Vector2.Zero, new Vector2(0.5f, 0.5f));
             scene.Front.SetTransformation(Matrix.Scaling(2, 2, 1));
             scene.Child.SetTransformation(Matrix.Scaling(0.5f, 0.5f, 1));
             var expected = new RectangleF(15, 15, 10, 10);

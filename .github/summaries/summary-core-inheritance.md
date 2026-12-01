@@ -156,8 +156,6 @@ classDiagram
         <<interface>>
         +Transformation : Matrix
         +SetTransformation(Matrix) void
-        +TransformOrigin : Vector2
-        +SetTransformOrigin(Vector2) void
     }
     ILayoutable <|-- ITransformable
 
@@ -165,13 +163,13 @@ classDiagram
         <<abstract, ProcessNode(Explicit)>>
         +Transformation : Matrix
         +SetTransformation(Matrix) void
-        +TransformOrigin : Vector2
-        +SetTransformOrigin(Vector2) void
         #LocalTransformation : SKMatrix
         ~BoxInParent : RectangleF
+        ~PivotInNode : Vector2
         ~TransformPivotInParent : Vector2
+        ~SetTransformOrigin(Vector2, Vector2) void
         ~StageTransformation(Matrix) void
-        ~StageTransformOrigin(Vector2) void
+        ~StageTransformOrigin(Vector2, Vector2) void
         ~StageAnchorX(YGValue) void
         ~StageAnchorY(YGValue) void
         #OnLocalTransformationChanged() void
@@ -286,7 +284,7 @@ NodeBase (INodeBase : IDisposable)                                        [VL.Fu
 * `NodeBaseExtensions` (`VL.Fu.Core.Base`) — `LogInfo()`, `LogWarning()`, `LogError()`
 * `PinOrder` (`VL.Fu.Core.Constants`) — internal pin order constants (`Children = -100`, `Style = -50`, `Transform = 0`, `Behavior = 25`, `Debug = 50`, `Enabled = 100`)
 * `TraversableExtensions` (`VL.Fu.Core.Tree`) — `Root()`, `Ancestors()`, `Descendants()`, `IsAncestorOf()`
-* Concrete style records in `VL.Fu.Core.Styles` (`WidthStyle`, `HeightStyle`, `SizeStyle`, `GapStyle`, `TransformStyle`, `TransformOriginStyle`, `AnchorXStyle`, `AnchorYStyle` and `AnchorStyle` (`: Style<IFuNode>`, staged on `Transformable<IFuNode>`; the anchor records take a `YGValue` point or percent per axis), the flex and align records (`FlexDirectionStyle`, `FlexWrapStyle`, `FlexGrowStyle`, `FlexShrinkStyle`, `FlexBasisStyle`, `JustifyContentStyle`, `AlignItemsStyle`, `AlignSelfStyle`, `AlignContentStyle`), the edge records (`PaddingStyle`, `MarginStyle`, `BorderStyle` for one `YGEdge`, and their `LRTB` variants), `MinWidthStyle`, `MaxWidthStyle`, `MinHeightStyle`, `MaxHeightStyle`, `AspectRatioStyle`, the position and display records (`PositionTypeStyle`, `PositionStyle`, `DisplayStyle`, `OverflowStyle`, `DirectionStyle`, `BoxSizingStyle`), plus `YogaValues.Ratio`, where `1` is the whole parent, and internal `YogaDimension`, `YogaEnums`, `YogaEdges`); style process nodes in `VL.Fu.Styles` (`CombineNode`, `SetWidthNode`, `SetWidthRatioNode`, `SetWidthAutoNode`, the obsolete `SetWidthPercentNode`, `SetHeightNode`, `SetHeightRatioNode`, `SetHeightAutoNode`, `SetSizeNode`, `SetSizeRatioNode`, `SetSizeAutoNode`, `GapStyleNode`, `SetGapNode`, `SetRowGapNode`, `SetColumnGapNode`, `SetTransformNode` and `SetTransformOriginNode` in `TransformNodes.cs`, `SetAnchorXNode`, `SetAnchorXRatioNode`, `SetAnchorYNode`, `SetAnchorYRatioNode`, `SetAnchorNode` and `SetAnchorRatioNode` in `AnchorNodes.cs`, the flex and align setters in `FlexNodes.cs` and `AlignNodes.cs`, `EdgesStyleNode` with the padding, margin and border nodes in five shapes each (edge pin, Uniform, Horizontal, Vertical, LRTB), min/max size nodes with `(Ratio)` variants, `AspectRatioStyleNode` with `SetAspectRatioNode`, `SetAspectRatioVector2Node`, `SetAspectRatioInt2Node`, `SetPositionTypeNode`, `SetPositionXNode`, `SetPositionYNode`, `SetPositionNode`, `SetDisplayNode`, `SetOverflowNode`, `SetDirectionNode`, `SetBoxSizingNode`). See [proposal-style-instructions.md](../proposals/proposal-style-instructions.md)
+* Concrete style records in `VL.Fu.Core.Styles` (`WidthStyle`, `HeightStyle`, `SizeStyle`, `GapStyle`, `TransformStyle`, `TransformOriginStyle`, `AnchorXStyle`, `AnchorYStyle` and `AnchorStyle` (`: Style<IFuNode>`, staged on `Transformable<IFuNode>`; the anchor records take a `YGValue` point or percent per axis), the flex and align records (`FlexDirectionStyle`, `FlexWrapStyle`, `FlexGrowStyle`, `FlexShrinkStyle`, `FlexBasisStyle`, `JustifyContentStyle`, `AlignItemsStyle`, `AlignSelfStyle`, `AlignContentStyle`), the edge records (`PaddingStyle`, `MarginStyle`, `BorderStyle` for one `YGEdge`, and their `LRTB` variants), `MinWidthStyle`, `MaxWidthStyle`, `MinHeightStyle`, `MaxHeightStyle`, `AspectRatioStyle`, the position and display records (`PositionTypeStyle`, `PositionStyle`, `DisplayStyle`, `OverflowStyle`, `DirectionStyle`, `BoxSizingStyle`), plus `YogaValues.Ratio`, where `1` is the whole parent, and internal `YogaDimension`, `YogaEnums`, `YogaEdges`); style process nodes in `VL.Fu.Styles` (`CombineNode`, `SetWidthNode`, `SetWidthRatioNode`, `SetWidthAutoNode`, the obsolete `SetWidthPercentNode`, `SetHeightNode`, `SetHeightRatioNode`, `SetHeightAutoNode`, `SetSizeNode`, `SetSizeRatioNode`, `SetSizeAutoNode`, `GapStyleNode`, `SetGapNode`, `SetRowGapNode`, `SetColumnGapNode`, `SetTransformNode`, `SetTransformOriginNode` and `SetTransformOriginRatioNode` in `TransformNodes.cs`, `SetAnchorXNode`, `SetAnchorXRatioNode`, `SetAnchorYNode`, `SetAnchorYRatioNode`, `SetAnchorNode` and `SetAnchorRatioNode` in `AnchorNodes.cs`, the flex and align setters in `FlexNodes.cs` and `AlignNodes.cs`, `EdgesStyleNode` with the padding, margin and border nodes in five shapes each (edge pin, Uniform, Horizontal, Vertical, LRTB), min/max size nodes with `(Ratio)` variants, `AspectRatioStyleNode` with `SetAspectRatioNode`, `SetAspectRatioVector2Node`, `SetAspectRatioInt2Node`, `SetPositionTypeNode`, `SetPositionXNode`, `SetPositionYNode`, `SetPositionNode`, `SetDisplayNode`, `SetOverflowNode`, `SetDirectionNode`, `SetBoxSizingNode`). See [proposal-style-instructions.md](../proposals/proposal-style-instructions.md)
 * `YogaConfig`, `YogaConfigCache`, `YogaStyleStage` (`VL.Fu.Core.Layout`). See [proposal-layoutable.md](../proposals/proposal-layoutable.md)
 * `MatrixExtensions` (`VL.Fu.Core.Extensions`) — `ToSKMatrix()`, `ToMatrix()` conversions between Stride `Matrix` and Skia `SKMatrix`
 * `Gesture` (`abstract record` in `VL.Fu.Core.Interaction`)
@@ -336,12 +334,12 @@ NodeBase (INodeBase : IDisposable)                                        [VL.Fu
 ### D2. `Transformable<TSelf>` (`VL.Fu.Core.Transform`)
 * **Placement of the laid-out box:** everything that moves a node without touching Yoga, so siblings keep their places.
   * `Transformation` (`Stride.Core.Mathematics.Matrix`): set directly via `[Fragment(Order = PinOrder.Transform)] SetTransformation`, or staged via `StageTransformation` / `TransformStyle`.
-  * `TransformOrigin` (`Vector2`, `(0, 0)` the centre, `±1` the edges): set via `SetTransformOrigin`, or staged via `StageTransformOrigin` / `TransformOriginStyle`.
+  * Transform origin (an offset in layout units plus a ratio of the node's size, from the top-left corner, which is the default): style-only, staged via `StageTransformOrigin` from `TransformOriginStyle`. Internal `SetTransformOrigin(offset, ratio)` is the commit, also used by tests on unstyled nodes.
   * Anchor (`YGValue` per axis, point or percent of the node's own size, measured from the top-left corner): style-only, staged via `StageAnchorX` / `StageAnchorY` from `AnchorXStyle` / `AnchorYStyle` / `AnchorStyle`.
 * **Staging with loose fields:** each value has a live field, a `_styledX` reset in `BeginStyle`, and a `_committedX`. `EndStyle` commits a value only when the styled one differs from the last committed one, so a direct pin such as `SetTransformation` holds until the style changes. Yoga staging stays in `Layoutable`.
 * **Derived placement:**
   * Internal `BoxInParent` is `RootOrigin + LayoutInParent` moved back by the resolved anchor.
-  * `LocalTransformation` (`SKMatrix`) is `Translate(BoxInParent.X + pivot.X, BoxInParent.Y + pivot.Y) · Transformation · Translate(-pivot)`, with the pivot from `TransformOrigin` and the layout size.
+  * `LocalTransformation` (`SKMatrix`) is `Translate(BoxInParent.X + pivot.X, BoxInParent.Y + pivot.Y) · Transformation · Translate(-pivot)`, with the pivot, internal `PivotInNode`, the origin's offset plus its ratio of the layout size.
   * Internal `TransformPivotInParent` gives the pivot in the parent's space for the `Transformable (Behaviour)`.
   * Rebuilt on `OnPlacementChanged` and when a staged or direct value changes, firing `protected virtual OnLocalTransformationChanged()`.
 

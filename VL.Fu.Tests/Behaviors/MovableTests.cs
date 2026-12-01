@@ -96,6 +96,7 @@ namespace VL.Fu.Tests.Behaviors
             scene.Attach(scene.Child, movable);
 
             // Front is scaled by half about its center (50, 50), so Child covers (40, 40) to (45, 45) on screen.
+            scene.Front.SetTransformOrigin(Vector2.Zero, new Vector2(0.5f, 0.5f));
             scene.Front.SetTransformation(Matrix.Scaling(0.5f, 0.5f, 1));
 
             scene.Down(42, 42);

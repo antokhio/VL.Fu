@@ -161,7 +161,7 @@ namespace VL.Fu.Tests.Core.Rendering
         }
 
         [TestMethod]
-        public void Bounds_Rotation_PivotsAroundCenter()
+        public void Bounds_Rotation_PivotsAroundTopLeftByDefault()
         {
             var (root, b, c) = CreateRow();
             using (root) using (b) using (c)
@@ -170,12 +170,12 @@ namespace VL.Fu.Tests.Core.Rendering
 
                 c.SetTransformation(Matrix.RotationZ(MathUtil.PiOverTwo));
 
-                AssertRect(c.Bounds, 75, 25, 80, 50);
+                AssertRect(c.Bounds, 10, 10, 80, 50);
             }
         }
 
         [TestMethod]
-        public void Bounds_Scaling_GrowsFromCenter()
+        public void Bounds_Scaling_GrowsFromTopLeftByDefault()
         {
             var (root, b, c) = CreateRow();
             using (root) using (b) using (c)
@@ -184,16 +184,17 @@ namespace VL.Fu.Tests.Core.Rendering
 
                 b.SetTransformation(Matrix.Scaling(2, 0.5f, 1));
 
-                AssertRect(b.Bounds, -30, 30, 160, 40);
+                AssertRect(b.Bounds, 10, 10, 160, 40);
             }
         }
 
         [TestMethod]
-        public void Bounds_RotationSetBeforeLayout_PivotsAroundLaidOutCenter()
+        public void Bounds_RatioOriginSetBeforeLayout_PivotsAroundLaidOutCenter()
         {
             var (root, b, c) = CreateRow();
             using (root) using (b) using (c)
             {
+                c.SetTransformOrigin(Vector2.Zero, new Vector2(0.5f, 0.5f));
                 c.SetTransformation(Matrix.RotationZ(MathUtil.PiOverTwo));
                 root.CalculateLayout();
 
@@ -202,17 +203,18 @@ namespace VL.Fu.Tests.Core.Rendering
         }
 
         [TestMethod]
-        public void Bounds_RotationWithTopLeftOrigin_PivotsAroundTopLeft()
+        public void Bounds_RotationWithUnitsOrigin_PivotsAroundThatPoint()
         {
             var (root, b, c) = CreateRow();
             using (root) using (b) using (c)
             {
                 root.CalculateLayout();
 
-                b.SetTransformOrigin(new Vector2(-1, -1));
+                // The pivot (80, 0) is b's top-right corner, at (90, 10) in the parent.
+                b.SetTransformOrigin(new Vector2(80, 0), Vector2.Zero);
                 b.SetTransformation(Matrix.RotationZ(MathUtil.PiOverTwo));
 
-                AssertRect(b.Bounds, -70, 10, 80, 80);
+                AssertRect(b.Bounds, 10, -70, 80, 80);
             }
         }
 
@@ -225,7 +227,7 @@ namespace VL.Fu.Tests.Core.Rendering
                 root.CalculateLayout();
                 b.SetTransformation(Matrix.Scaling(2, 2, 1));
 
-                b.SetTransformOrigin(new Vector2(1, 1));
+                b.SetTransformOrigin(Vector2.Zero, new Vector2(1, 1));
 
                 AssertRect(b.Bounds, -70, -70, 160, 160);
             }
@@ -238,7 +240,7 @@ namespace VL.Fu.Tests.Core.Rendering
             using (root) using (b) using (c)
             {
                 root.CalculateLayout();
-                b.SetTransformOrigin(new Vector2(1, -1));
+                b.SetTransformOrigin(new Vector2(5, 5), new Vector2(1, 0));
 
                 b.SetTransformation(Matrix.Translation(5, 7, 0));
 
@@ -247,14 +249,32 @@ namespace VL.Fu.Tests.Core.Rendering
         }
 
         [TestMethod]
-        public void SetTransformOrigin_NonFinite_IsIgnored()
+        public void RatioOrigin_FollowsASizeChange()
+        {
+            var (root, b, c) = CreateRow();
+            using (root) using (b) using (c)
+            {
+                b.SetTransformOrigin(new Vector2(5, 0), new Vector2(1, 0.5f));
+                root.CalculateLayout();
+                Assert.AreEqual(new Vector2(85, 40), b.PivotInNode);
+
+                b.Native->SetWidth(40);
+                root.CalculateLayout();
+
+                Assert.AreEqual(new Vector2(45, 40), b.PivotInNode);
+            }
+        }
+
+        [TestMethod]
+        public void SetTransformOrigin_NonFinite_IsIgnoredWithWarning()
         {
             using var a = new Node("a");
-            a.SetTransformOrigin(new Vector2(1, 1));
+            a.SetTransformOrigin(new Vector2(3, 4), Vector2.Zero);
 
-            a.SetTransformOrigin(new Vector2(float.NaN, 0));
+            a.SetTransformOrigin(Vector2.Zero, new Vector2(float.NaN, 0));
 
-            Assert.AreEqual(new Vector2(1, 1), a.TransformOrigin);
+            Assert.AreEqual(new Vector2(3, 4), a.PivotInNode);
+            Assert.AreEqual(1, a.Warnings.Count);
         }
 
         [TestMethod]

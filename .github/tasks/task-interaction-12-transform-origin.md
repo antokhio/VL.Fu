@@ -65,15 +65,19 @@ As with the anchor, each node sets one part and the later setter wins.
 | D1 | The default origin is the top-left corner, as the user decided. |
 | D2 | The origin shares the anchor's representation: offset in layout units plus ratio of size. |
 | D3 | Ratio is 0..1 from the top-left corner, not −1..1 from the centre, matching `SetAnchor (Ratio)` and the size ratios. |
+| D4 | O1: A. The origin is style-only; no getter or pin on `ITransformable`. |
+| D5 | O2: A. `SetTransform` turns about the transform origin, the top-left corner by default, and says so. |
 
 ## Open choices
 
+All decided: O1 A (D4), O2 A (D5).
+
 **O1. The direct `SetTransformOrigin` on `ILayoutable`.** Today it is a public method that the style commits through, but it isn't a `[Fragment]` pin.
-- **A (recommended).** Remove it from `ILayoutable`, together with the `TransformOrigin` getter. The origin is style-only, like the anchor, so there is one way to set it. Expose `internal Vector2 PivotInNode` for tests.
+- **A (chosen).** Remove it from `ILayoutable`, together with the `TransformOrigin` getter. The origin is style-only, like the anchor, so there is one way to set it. Expose `internal Vector2 PivotInNode` for tests.
 - **B.** Keep a direct pair `SetTransformOrigin(Vector2 offset, Vector2 ratio)` and `TransformOrigin` as a getter for both, for C# callers.
 
 **O2. `SetTransform`'s pivot.** With D1, `SetTransform` with a rotation turns a node about its top-left corner.
-- **A (recommended).** Accept it, and document it on `SetTransform`: "about the transform origin, the top-left corner by default".
+- **A (chosen).** Accept it, and document it on `SetTransform`: "about the transform origin, the top-left corner by default".
 - **B.** Add a `SetTransform (Centered)` variant that also sets the ratio origin to (0.5, 0.5). Saves a node in a common case, at the cost of two nodes writing the origin.
 
 ## Tests
@@ -104,7 +108,19 @@ As with the anchor, each node sets one part and the later setter wins.
 
 ## As built
 
-(to fill in)
+- The members live on `ITransformable` / `Transformable<TSelf>` (split from `Layoutable` after this spec was written), not `ILayoutable`.
+- **Breaking:** the public `TransformOrigin` getter and the `SetTransformOrigin` pin on every Fu node are gone (O1 A), and the default pivot is the top-left corner. A patch that used the pin moves to the style nodes; see §4 for the mapping. There is no release-notes file in the repository, so this is the note.
+- `Transformable` keeps a direct commit, `internal SetTransformOrigin(Vector2 offset, Vector2 ratio)`, which `EndStyle` calls when the styled origin changed (the same styled/committed pattern as the transformation). Tests use it on nodes that aren't `IFuNode`s (`BehaviorScene`, `RenderableTests`), where a style can't reach. It warns on a non-finite value.
+- `PivotInNode` is an internal property.
+- `SetTransformOrigin (Ratio)` is `SetTransformOriginRatioNode.SetTransformOriginRatio`, named like `SetAnchorRatioNode`.
+- `TransformOriginStyle.Build` throws for a non-finite offset or ratio, like the other records; the pass warns and skips it.
+- Tests:
+  - `StylableTests`: offset plus ratio of size, removal returns to top-left, non-finite skipped with a warning.
+  - `StyleNodeTests`: both nodes in `Output_FromConstruction_IsBuilt`; units, ratio, the later setter wins, no value passes through, non-finite holds the earlier setter.
+  - `RenderableTests`: rotation and scaling about the top-left by default, a ratio origin set before layout uses the laid-out size, a units origin, bottom-right ratio, translation ignores the origin, a ratio origin follows a size change, non-finite ignored with a warning.
+  - `CanvasProviderTests` and `TransformableTests`: the "whatever the origin" rows are ratio (0, 0) and (0.5, 0.5); `Shown` takes a ratio. New: the content grows between two wheel steps and the cursor point stays with the default origin.
+  - Tests that relied on the centre default (`MovableTests`, `ScrollableTests`, `CanvasProviderTests` pan, `CanvasHostingTests` counter-scale, `DeliveryTests` scaled and rotated hits, `RenderableClippingTests` rotated clip) set the ratio (0.5, 0.5) explicitly; `CanvasFramingTests.Frame_WaitsForContent` expects the top-left-pivot view `Scaling(2) · Translation(−5, −5)`.
+- Not done: the help patches (`.vl`) need a look in vvvv for nodes that used the pin or relied on the centre.
 
 ## Risk
 

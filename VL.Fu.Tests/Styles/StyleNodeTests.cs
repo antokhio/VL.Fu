@@ -122,6 +122,8 @@ namespace VL.Fu.Tests.Styles
             Assert.IsNull(new SetRowGapNode(null!).Output);
             Assert.IsNull(new SetColumnGapNode(null!).Output);
             Assert.IsNull(new SetTransformNode(null!).Output);
+            Assert.IsNull(new SetTransformOriginNode(null!).Output);
+            Assert.IsNull(new SetTransformOriginRatioNode(null!).Output);
             Assert.IsNull(new SetAnchorXNode(null!).Output);
             Assert.IsNull(new SetAnchorXRatioNode(null!).Output);
             Assert.IsNull(new SetAnchorYNode(null!).Output);
@@ -505,16 +507,48 @@ namespace VL.Fu.Tests.Styles
             Assert.AreEqual(Stride.Core.Mathematics.Matrix.Translation(5, 0, 0), node.Transformation);
         }
 
-        [TestMethod]
-        public void SetTransformOrigin_WritesOrigin()
+        /// <summary>
+        /// Lays out a lone 100 by 40 node styled with <paramref name="origin"/> and returns its transform pivot in its own space.
+        /// </summary>
+        private static Stride.Core.Mathematics.Vector2 PivotOf(IStyle? origin)
         {
             using var node = new Node();
+            node.SetStyle(Combine(Size(100, 40), origin));
+            node.CalculateLayout();
+            return node.PivotInNode;
+        }
+
+        [TestMethod]
+        public void SetTransformOrigin_SetsUnitsFromTheTopLeft()
+        {
             var origin = new SetTransformOriginNode(null!);
-            origin.SetTransformOrigin(new Stride.Core.Mathematics.Vector2(-1, -1));
 
-            node.SetStyle(origin.Output);
+            origin.SetTransformOrigin(new Stride.Core.Mathematics.Vector2(10, 5));
 
-            Assert.AreEqual(new Stride.Core.Mathematics.Vector2(-1, -1), node.TransformOrigin);
+            Assert.AreEqual(new Stride.Core.Mathematics.Vector2(10, 5), PivotOf(origin.Output));
+        }
+
+        [TestMethod]
+        public void SetTransformOriginRatio_SetsARatioOfTheSize()
+        {
+            var origin = new SetTransformOriginRatioNode(null!);
+
+            origin.SetTransformOriginRatio(new Stride.Core.Mathematics.Vector2(0.5f, 1));
+
+            Assert.AreEqual(new Stride.Core.Mathematics.Vector2(50, 40), PivotOf(origin.Output));
+        }
+
+        [TestMethod]
+        public void SetTransformOrigin_LaterSetterWins()
+        {
+            var first = new SetTransformOriginRatioNode(null!);
+            first.SetTransformOriginRatio(new Stride.Core.Mathematics.Vector2(0.5f, 0.5f));
+            var second = new SetTransformOriginNode(null!);
+            second.SetInput(S(first.Output));
+
+            second.SetTransformOrigin(new Stride.Core.Mathematics.Vector2(10, 5));
+
+            Assert.AreEqual(new Stride.Core.Mathematics.Vector2(10, 5), PivotOf(second.Output));
         }
 
         [TestMethod]
@@ -531,19 +565,16 @@ namespace VL.Fu.Tests.Styles
         }
 
         [TestMethod]
-        public void SetTransformOrigin_NonFinite_EarlierSetterHolds()
+        public void SetTransformOriginRatio_NonFinite_EarlierSetterHolds()
         {
-            using var node = new Node();
             var first = new SetTransformOriginNode(null!);
             first.SetTransformOrigin(new Stride.Core.Mathematics.Vector2(1, 1));
-            var second = new SetTransformOriginNode(null!);
+            var second = new SetTransformOriginRatioNode(null!);
             second.SetInput(S(first.Output));
-            second.SetTransformOrigin(new Stride.Core.Mathematics.Vector2(float.PositiveInfinity, 0));
-
-            node.SetStyle(second.Output);
+            second.SetTransformOriginRatio(new Stride.Core.Mathematics.Vector2(float.PositiveInfinity, 0));
 
             Assert.AreSame(first.Output, second.Output);
-            Assert.AreEqual(new Stride.Core.Mathematics.Vector2(1, 1), node.TransformOrigin);
+            Assert.AreEqual(new Stride.Core.Mathematics.Vector2(1, 1), PivotOf(second.Output));
         }
 
         /// <summary>

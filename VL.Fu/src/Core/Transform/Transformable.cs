@@ -16,27 +16,17 @@ namespace VL.Fu.Core.Transform
     public interface ITransformable : ILayoutable
     {
         /// <summary>
-        /// Moves, rotates or scales this node around <see cref="TransformOrigin"/>, its center by default, without affecting the layout,
+        /// Moves, rotates or scales this node about its transform origin, its top-left corner by default, without affecting the layout,
         /// so siblings keep their places. Only X, Y and perspective are used; Z is ignored.
-        /// The origin follows the layout, so a node that changes size keeps turning around the same relative point.
+        /// The origin is set by style, in layout units and as a ratio of the node's size, so a ratio origin follows a size change.
         /// </summary>
         Matrix Transformation { get; }
         void SetTransformation(Matrix transformation);
-
-        /// <summary>
-        /// The point <see cref="Transformation"/> rotates and scales around, relative to the node's box:
-        /// (0, 0) is its center, (-1, -1) its top-left and (1, 1) its bottom-right corner.
-        /// </summary>
-        /// <remarks>
-        /// Values beyond -1 and 1 put the origin outside the box. A value that isn't finite is ignored with a warning.
-        /// </remarks>
-        Vector2 TransformOrigin { get; }
-        void SetTransformOrigin(Vector2 origin);
     }
 
     /// <summary>
     /// Places the box Yoga computed: the anchor moves it so that the anchor point lands on the layout position,
-    /// and <see cref="Transformation"/> moves, rotates or scales it around <see cref="TransformOrigin"/>.
+    /// and <see cref="Transformation"/> moves, rotates or scales it about <see cref="PivotInNode"/>, the top-left corner by default.
     /// Neither affects the layout, so siblings keep their places.
     /// </summary>
     /// <remarks>
@@ -52,9 +42,14 @@ namespace VL.Fu.Core.Transform
         private Matrix _styledTransformation = Matrix.Identity;
         private Matrix _committedTransformation = Matrix.Identity;
 
-        private Vector2 _transformOrigin;
-        private Vector2 _styledTransformOrigin;
-        private Vector2 _committedTransformOrigin;
+        // The transform origin from the top-left corner: an offset in layout units plus a ratio of the node's size.
+        // It is set by style only.
+        private Vector2 _originOffset;
+        private Vector2 _originRatio;
+        private Vector2 _styledOriginOffset;
+        private Vector2 _styledOriginRatio;
+        private Vector2 _committedOriginOffset;
+        private Vector2 _committedOriginRatio;
 
         // The anchor is the point of the box that lands on the layout position, from its top-left corner:
         // points in layout units, or percent of the node's size. It is set by style only.
@@ -77,30 +72,45 @@ namespace VL.Fu.Core.Transform
             UpdateLocalTransformation();
         }
 
-        public Vector2 TransformOrigin => _transformOrigin;
-
-        [Fragment(Order = PinOrder.Transform)]
-        public void SetTransformOrigin([Pin(Visibility = PinVisibility.Optional)] Vector2 origin)
+        /// <summary>
+        /// The point <see cref="Transformation"/> rotates and scales about, in the node's own space:
+        /// the origin's offset plus its ratio of the laid-out size, (0, 0) by default.
+        /// </summary>
+        internal Vector2 PivotInNode
         {
-            if (!float.IsFinite(origin.X) || !float.IsFinite(origin.Y))
+            get
+            {
+                var layout = LayoutInParent;
+                return _originOffset + _originRatio * new Vector2(layout.Width, layout.Height);
+            }
+        }
+
+        /// <summary>
+        /// Sets the transform origin directly, for nodes that aren't styled; the styling pass commits through it
+        /// only when the styled origin changed. A value that isn't finite is ignored with a warning.
+        /// </summary>
+        internal void SetTransformOrigin(Vector2 offset, Vector2 ratio)
+        {
+            if (!float.IsFinite(offset.X) || !float.IsFinite(offset.Y) || !float.IsFinite(ratio.X) || !float.IsFinite(ratio.Y))
             {
                 Log(
                     LogLevel.Warning,
-                    $"TransformOrigin must be finite, got {origin}. It is ignored."
+                    $"The transform origin must be finite, got offset {offset} and ratio {ratio}. It is ignored."
                 );
                 return;
             }
 
-            if (origin == _transformOrigin)
+            if (offset == _originOffset && ratio == _originRatio)
                 return;
 
-            _transformOrigin = origin;
+            _originOffset = offset;
+            _originRatio = ratio;
             UpdateLocalTransformation();
         }
 
         /// <summary>
         /// Maps this node's own space, with (0, 0) at its top-left corner, into its parent's space:
-        /// first <see cref="Transformation"/> around <see cref="TransformOrigin"/> in the node's box, then the move to its place in the parent,
+        /// first <see cref="Transformation"/> about <see cref="PivotInNode"/>, then the move to its place in the parent,
         /// which puts the anchor point of the box on the layout position.
         /// A root also moves to the top-left of the area it was laid out into, so it maps into its caller's space.
         /// Kept up to date whenever any of them changes, so reading it is free.
@@ -130,14 +140,14 @@ namespace VL.Fu.Core.Transform
         /// <summary>
         /// The point <see cref="Transformation"/> turns and scales around, in the parent's space (the caller's for a root),
         /// without the transformation: <see cref="LocalTransformation"/> is a move to it, then <see cref="Transformation"/>,
-        /// then the move back by <see cref="TransformOrigin"/>'s point in the node's box.
+        /// then the move back by <see cref="PivotInNode"/>.
         /// </summary>
         internal Vector2 TransformPivotInParent
         {
             get
             {
                 var box = BoxInParent;
-                return new Vector2(box.X, box.Y) + PivotInNode();
+                return new Vector2(box.X, box.Y) + PivotInNode;
             }
         }
 
@@ -150,10 +160,14 @@ namespace VL.Fu.Core.Transform
             _styledTransformation = transformation;
 
         /// <summary>
-        /// Sets the origin the running styling pass commits to <see cref="TransformOrigin"/>.
-        /// Each pass starts at the center, and like the transformation the commit writes only when the styled value changed.
+        /// Sets the transform origin the running styling pass commits: an offset in layout units plus a ratio of the node's size,
+        /// both from its top-left corner. Each pass starts at the top-left corner.
         /// </summary>
-        internal void StageTransformOrigin(Vector2 origin) => _styledTransformOrigin = origin;
+        internal void StageTransformOrigin(Vector2 offset, Vector2 ratio)
+        {
+            _styledOriginOffset = offset;
+            _styledOriginRatio = ratio;
+        }
 
         /// <summary>
         /// Sets the horizontal anchor the running styling pass commits: a point in layout units or a percent of the node's width,
@@ -168,13 +182,14 @@ namespace VL.Fu.Core.Transform
         internal void StageAnchorY(YGValue y) => _styledAnchorY = y;
 
         /// <summary>
-        /// Starts the styled transformation from identity, its origin from the center and the anchor from the top-left corner.
+        /// Starts the styled transformation from identity, and its origin and the anchor from the top-left corner.
         /// </summary>
         protected override void BeginStyle()
         {
             base.BeginStyle();
             _styledTransformation = Matrix.Identity;
-            _styledTransformOrigin = Vector2.Zero;
+            _styledOriginOffset = Vector2.Zero;
+            _styledOriginRatio = Vector2.Zero;
             _styledAnchorX = YGValue.Point(0);
             _styledAnchorY = YGValue.Point(0);
         }
@@ -191,10 +206,11 @@ namespace VL.Fu.Core.Transform
                 UpdateLocalTransformation();
             }
 
-            if (_styledTransformOrigin != _committedTransformOrigin)
+            if (_styledOriginOffset != _committedOriginOffset || _styledOriginRatio != _committedOriginRatio)
             {
-                _committedTransformOrigin = _styledTransformOrigin;
-                SetTransformOrigin(_committedTransformOrigin);
+                _committedOriginOffset = _styledOriginOffset;
+                _committedOriginRatio = _styledOriginRatio;
+                SetTransformOrigin(_committedOriginOffset, _committedOriginRatio);
             }
 
             if (_styledTransformation != _committedTransformation)
@@ -228,18 +244,9 @@ namespace VL.Fu.Core.Transform
             return new Vector2(Resolve(_anchorX, layout.Width), Resolve(_anchorY, layout.Height));
         }
 
-        private Vector2 PivotInNode()
-        {
-            var layout = LayoutInParent;
-            return new Vector2(
-                (_transformOrigin.X + 1) / 2 * layout.Width,
-                (_transformOrigin.Y + 1) / 2 * layout.Height
-            );
-        }
-
         private void UpdateLocalTransformation()
         {
-            var pivot = PivotInNode();
+            var pivot = PivotInNode;
             var pivotInParent = TransformPivotInParent;
 
             _localTransformation = SKMatrix

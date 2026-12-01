@@ -268,6 +268,7 @@ namespace VL.Fu.Tests.Core.Interaction
         public void ScaledNode_IsHitInItsOwnSpace()
         {
             using var scene = CreateScene();
+            scene.Front.SetTransformOrigin(Vector2.Zero, new Vector2(0.5f, 0.5f));
             scene.Front.SetTransformation(Matrix.Scaling(0.5f, 0.5f, 1));
 
             scene.Root.Notify(Down(35, 35), CallerInfo.Default);
@@ -283,6 +284,7 @@ namespace VL.Fu.Tests.Core.Interaction
         public void RotatedNode_IsHitInItsOwnSpace()
         {
             using var scene = CreateScene();
+            scene.Front.SetTransformOrigin(Vector2.Zero, new Vector2(0.5f, 0.5f));
             scene.Front.SetTransformation(Matrix.RotationZ(MathUtil.PiOverFour));
 
             scene.Root.Notify(Down(25, 50), CallerInfo.Default);

@@ -284,24 +284,31 @@ namespace VL.Fu.Tests.Core.Styling
         }
 
         [TestMethod]
-        public void SetStyle_TransformOrigin_CommitsOrigin()
+        public void SetStyle_TransformOrigin_CommitsOffsetPlusRatioOfSize()
         {
             using var node = new Node();
 
-            node.SetStyle(new TransformOriginStyle(S(), new Vector2(-1, 1)));
+            node.SetStyle(
+                Combine(new SizeStyle(S(), 100, 40), new TransformOriginStyle(S(), new Vector2(10, 5), new Vector2(0.5f, 1)))
+            );
+            node.CalculateLayout();
 
-            Assert.AreEqual(new Vector2(-1, 1), node.TransformOrigin);
+            Assert.AreEqual(new Vector2(60, 45), node.PivotInNode);
         }
 
         [TestMethod]
-        public void SetStyle_RemovedTransformOrigin_RestoresCenter()
+        public void SetStyle_RemovedTransformOrigin_RestoresTopLeft()
         {
             using var node = new Node();
-            node.SetStyle(new TransformOriginStyle(S(), new Vector2(-1, 1)));
+            node.SetStyle(
+                Combine(new SizeStyle(S(), 100, 40), new TransformOriginStyle(S(), new Vector2(10, 5), new Vector2(0.5f, 1)))
+            );
+            node.CalculateLayout();
 
-            node.SetStyle(new WidthStyle(S(), YGValue.Point(10)));
+            node.SetStyle(new SizeStyle(S(), 100, 40));
+            node.CalculateLayout();
 
-            Assert.AreEqual(Vector2.Zero, node.TransformOrigin);
+            Assert.AreEqual(Vector2.Zero, node.PivotInNode);
         }
 
         [TestMethod]
@@ -310,10 +317,14 @@ namespace VL.Fu.Tests.Core.Styling
             using var node = new Node();
 
             node.SetStyle(
-                new TransformOriginStyle(S(new TransformOriginStyle(S(), new Vector2(1, 1))), new Vector2(float.NaN, 0))
+                new TransformOriginStyle(
+                    S(new TransformOriginStyle(S(), new Vector2(3, 4), Vector2.Zero)),
+                    Vector2.Zero,
+                    new Vector2(float.NaN, 0)
+                )
             );
 
-            Assert.AreEqual(new Vector2(1, 1), node.TransformOrigin);
+            Assert.AreEqual(new Vector2(3, 4), node.PivotInNode);
             Assert.AreEqual(1, node.Warnings.Count);
         }
 

@@ -455,7 +455,7 @@ Without a fixed set of members, items would get an `Apply` without a `Begin`, or
 
 `CanvasProvider` is unchanged from v1 §6.3 and S4:
 - the right button pans; the wheel and a pinch zoom;
-- the content keeps its own `TransformOrigin`, and the provider compensates with v1 §7.4;
+- the content keeps its own transform origin (top-left by default since [task-interaction-12](../tasks/task-interaction-12-transform-origin.md), so the view doesn't shift when the content grows), and the provider compensates with v1 §7.4;
 - the wheel arrives through the normal hit path, so items inside the canvas that consume the wheel (a scroll view) win, because they are deeper;
 - a pan requests a `Drag` claim and a zoom pinch requests a `Pinch` claim, like any other behavior.
 
