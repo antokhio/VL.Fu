@@ -11,7 +11,7 @@
 * **Transform & Coordinate Space ([Renderable.cs](../../VL.Fu/src/Core/Rendering/Renderable.cs), [Layoutable.cs](../../VL.Fu/src/Core/Layout/Layoutable.cs)):**
   * `LocalTransformation` is `Translate(origin.X + Layout.X, origin.Y + Layout.Y) · Transformation`.
   * In `Render(CallerInfo caller)`:
-    1. A root node (`Parent is null`) captures the caller's viewport into its caller space (`inv(caller.Transformation).MapRect(caller.ViewportBounds)`), used on the next `Update() -> CalculateRootLayout()` (1-frame viewport follow, unless explicit `SetBounds` is set).
+    1. A root node (`Parent is null`) captures the caller's viewport into its caller space (`inv(caller.Transformation).MapRect(caller.ViewportBounds)`), used on the next `Update() -> CalculateRootLayout()` (1-frame viewport follow, unless explicit `SetBounds` is set). A tooltip caller (`caller.IsTooltip`) is skipped: vvvv's `LayerViewer` frames the tooltip around `Bounds`, so its viewport would feed the root's own bounds back, 5% larger each frame (see [summary-vl-skia-tooltip-hde.md](summary-vl-skia-tooltip-hde.md)).
     2. Early-exits if `!HasLayout || !IsDisplayed` (`_handle->GetDisplay() != YGDisplay.None`).
     3. Saves canvas state (`var save = canvas.Save()`), concatenates `LocalTransformation` onto `canvas`, and creates `inner = caller.WithTransformation(caller.Transformation.PreConcat(local))`.
     4. Renders own layer (`_layer?.Render(inner)`) in node-local coordinates `(0, 0, Layout.Width, Layout.Height)`.

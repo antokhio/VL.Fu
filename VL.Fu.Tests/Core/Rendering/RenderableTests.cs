@@ -30,7 +30,15 @@ namespace VL.Fu.Tests.Core.Rendering
 
             public int LayoutChanges { get; private set; }
 
+            public int RootRenders { get; private set; }
+
             public void LayoutRoot() => CalculateRootLayout();
+
+            protected override void OnRenderingAsRoot()
+            {
+                base.OnRenderingAsRoot();
+                RootRenders++;
+            }
 
             public override void Log(LogLevel level, string message, TimeSpan? lifetime = null)
             {
@@ -524,6 +532,107 @@ namespace VL.Fu.Tests.Core.Rendering
                 Assert.AreEqual(0, b.Warnings.Count);
             }
         }
+
+        /// <summary>
+        /// A tooltip is framed around the root's bounds, 5% larger. Laying out into its viewport grew the root by that much
+        /// on every frame it was shown.
+        /// </summary>
+        [TestMethod]
+        public void Tooltip_OnRoot_LeavesTheLayoutAsItIs()
+        {
+            using var a = new Node("a");
+            RenderOnce(a);
+            a.LayoutRoot();
+            var changes = a.LayoutChanges;
+
+            for (var frame = 0; frame < 3; frame++)
+            {
+                RenderOnce(a, Tooltip(a.Bounds!.Value));
+                a.LayoutRoot();
+            }
+
+            AssertRect(a.Bounds, 0, 0, 300, 100);
+            Assert.AreEqual(changes, a.LayoutChanges);
+        }
+
+        [TestMethod]
+        public void Tooltip_OnRoot_DrawsTheLayout_WithoutStartingARootRender()
+        {
+            using var a = new Node("a");
+            var log = new List<(string Name, SKMatrix Caller, SKMatrix Canvas)>();
+            a.SetLayer(new RecordingLayer("a", log));
+            RenderOnce(a);
+            a.LayoutRoot();
+            var rootRenders = a.RootRenders;
+            log.Clear();
+
+            RenderOnce(a, Tooltip(a.Bounds!.Value));
+
+            Assert.AreEqual(1, log.Count);
+            Assert.AreEqual(rootRenders, a.RootRenders);
+        }
+
+        [TestMethod]
+        public void Tooltip_OnARootNeverRenderedInAWindow_DrawsNothing_AndLaysNothingOut()
+        {
+            using var a = new Node("a");
+            var log = new List<(string Name, SKMatrix Caller, SKMatrix Canvas)>();
+            a.SetLayer(new RecordingLayer("a", log));
+
+            RenderOnce(a, Tooltip(default));
+            a.LayoutRoot();
+
+            Assert.IsNull(a.Bounds);
+            Assert.AreEqual(0, log.Count);
+            Assert.AreEqual(0, a.RootRenders);
+        }
+
+        /// <summary>
+        /// Hovering a wire in the middle of the tree renders the child alone. It draws where its bounds say, and the tree
+        /// keeps its layout.
+        /// </summary>
+        [TestMethod]
+        public void Tooltip_OnChild_DrawsAtItsBounds_AndLeavesTheLayout()
+        {
+            var (root, b, c) = CreateRow();
+            using (root) using (b) using (c)
+            {
+                var log = new List<(string Name, SKMatrix Caller, SKMatrix Canvas)>();
+                b.SetLayer(new RecordingLayer("b", log));
+                root.CalculateLayout();
+                var changes = b.LayoutChanges;
+
+                RenderOnce(b, caller => caller.AsTooltip);
+                root.LayoutRoot();
+
+                AssertRect(b.Bounds, 10, 10, 80, 80);
+                Assert.AreEqual(1, log.Count);
+                AssertTranslation(log[0].Caller, 10, 10);
+                Assert.AreEqual(changes, b.LayoutChanges);
+            }
+        }
+
+        /// <summary>
+        /// The caller vvvv's tooltip viewer passes: a 160 x 120 viewport, framed around <paramref name="bounds"/> scaled by 1.05
+        /// and widened to the viewport's aspect ratio.
+        /// </summary>
+        private static Func<CallerInfo, CallerInfo> Tooltip(RectangleF bounds) =>
+            caller =>
+            {
+                var width = bounds.Width * 1.05f;
+                var height = bounds.Height * 1.05f;
+                if (width * 120f > height * 160f)
+                    height = width * 120f / 160f;
+                else
+                    width = height * 160f / 120f;
+
+                var scale = width > 0 ? 160f / width : 0f;
+                var fit = SKMatrix
+                    .CreateTranslation(-(bounds.X + bounds.Width / 2), -(bounds.Y + bounds.Height / 2))
+                    .PostConcat(SKMatrix.CreateScale(scale, scale))
+                    .PostConcat(SKMatrix.CreateTranslation(80, 60));
+                return CallerInfo.InRenderer(160, 120, caller.Canvas, null!, 1f).WithTransformation(fit).AsTooltip;
+            };
 
         [TestMethod]
         public void Attach_FormerRoot_DropsItsPlaceAndViewport()

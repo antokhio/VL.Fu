@@ -78,7 +78,7 @@
               <Choice Kind="ProcessAppFlag" Name="Renderer" />
             </p:NodeReference>
             <Pin Id="EiSiYOOz1DvMr3dQTOQGMJ" Name="Node Context" Kind="InputPin" IsHidden="true" />
-            <Pin Id="KWYNr9SVLYyLfl5aDqqRf2" Name="Bounds" Kind="InputPin" DefaultValue="3398, 36, 1110, 931" IsHidden="true" />
+            <Pin Id="KWYNr9SVLYyLfl5aDqqRf2" Name="Bounds" Kind="InputPin" DefaultValue="1318, 141, 1110, 931" IsHidden="true" />
             <Pin Id="T8whUMouEp4OcTIdHnf7Ws" Name="Save Bounds" Kind="InputPin" IsHidden="true" />
             <Pin Id="TQkDBHDz95GMoCAK7JKohK" Name="Bound to Document" Kind="InputPin" IsHidden="true" />
             <Pin Id="BfBGhtHWiJzLUiGMYuNIEo" Name="Dialog If Document Changed" Kind="InputPin" IsHidden="true" />
@@ -99,30 +99,6 @@
             <Pin Id="KTx0O2VG3jRLBlBdBCTBcT" Name="Form" Kind="OutputPin" />
             <Pin Id="ARCHM8NDrtAOvht1hOwkgO" Name="ClientBounds" Kind="OutputPin" />
             <Pin Id="LX9bRHvzgz6Ny7TByYwYGz" Name="Render Time" Kind="OutputPin" />
-          </Node>
-          <Node Bounds="389,180,79,19" Id="TCtIwEItQJ9NoEr3DafTWG">
-            <p:NodeReference LastCategoryFullName="Fu.Styles" LastDependency="VL.Fu.vl">
-              <Choice Kind="NodeFlag" Name="Node" Fixed="true" />
-              <FullNameCategoryReference ID="Fu.Styles" />
-              <Choice Kind="ProcessAppFlag" Name="SetAlignItems" />
-            </p:NodeReference>
-            <Pin Id="BoyGr2CevieMZmRQ70vKCB" Name="Node Context" Kind="InputPin" IsHidden="true" />
-            <Pin Id="Eob6guglF2HOXaEPwSwJnA" Name="Input" Kind="InputPin" />
-            <Pin Id="Af5sfqRqevmMrnMIBQyfyG" Name="Align Items" Kind="InputPin" DefaultValue="Stretch" />
-            <Pin Id="Iq1UIeAs3OhLK5HeBClXSO" Name="Output" Kind="OutputPin" />
-          </Node>
-          <Node Bounds="387,140,90,19" Id="JR0GMIhCfDYLoCGf605cwT">
-            <p:NodeReference LastCategoryFullName="Fu.Styles" LastDependency="VL.Fu.vl">
-              <Choice Kind="NodeFlag" Name="Node" Fixed="true" />
-              <CategoryReference Kind="Category" Name="Styles" NeedsToBeDirectParent="true">
-                <p:OuterCategoryReference Kind="Category" Name="Fu" NeedsToBeDirectParent="true" />
-              </CategoryReference>
-              <Choice Kind="ProcessAppFlag" Name="SetFlexDirection" />
-            </p:NodeReference>
-            <Pin Id="M3MGvw8TiDdLOQP84VIIpx" Name="Node Context" Kind="InputPin" IsHidden="true" />
-            <Pin Id="SzLlhq8H6y5Ny0HbA5XDjm" Name="Input" Kind="InputPin" />
-            <Pin Id="J9W5Fyat5TKOBlQphQGc7r" Name="Flex Direction" Kind="InputPin" DefaultValue="Column" />
-            <Pin Id="T0jOH4cJ8ZWPyjCMVhk4xO" Name="Output" Kind="OutputPin" />
           </Node>
           <Node Bounds="203,440,65,19" Id="FeWkKXYGpXaOiDTEP3hvWC">
             <p:NodeReference LastCategoryFullName="Graphics.Skia" LastDependency="VL.Skia.vl">
@@ -243,6 +219,21 @@
             <Pin Id="PWytwKwTauROka9Y02bnH3" Name="Output" Kind="StateOutputPin" />
             <Pin Id="KQKlaCELlpaNbw1COMKDk7" Name="Config" Kind="InputPin" IsHidden="true" />
           </Node>
+          <Node Bounds="294,180,48,19" Id="Q9RrsZPfX8MLFVoNXLmeii">
+            <p:NodeReference LastCategoryFullName="Fu.Styles" LastDependency="VL.Fu.vl">
+              <Choice Kind="NodeFlag" Name="Node" Fixed="true" />
+              <Choice Kind="ProcessAppFlag" Name="SetSize (Ratio)" />
+            </p:NodeReference>
+            <Pin Id="AvhkDk2LoJyL0wq1RrN3wY" Name="Node Context" Kind="InputPin" IsHidden="true" />
+            <Pin Id="KLzwfRdlbCZQQtJTWOqI1e" Name="Input" Kind="InputPin" />
+            <Pin Id="AvYwvzGOevhNEnSYSaBlvA" Name="Ratio" Kind="InputPin" />
+            <Pin Id="LOiBXZe5tmmMSoQDu3MSAK" Name="Output" Kind="OutputPin" />
+          </Node>
+          <Pad Id="U1BvgIiXr0jPfnsklpyfek" Comment="Ratio" Bounds="339,140,35,28" ShowValueBox="true" isIOBox="true" Value="1, 1">
+            <p:TypeAnnotation LastCategoryFullName="2D" LastDependency="VL.CoreLib.vl">
+              <Choice Kind="TypeFlag" Name="Vector2" />
+            </p:TypeAnnotation>
+          </Pad>
         </Canvas>
         <Patch Id="H1ozNsXQoGEOgBzZ2qaLZt" Name="Create" />
         <Patch Id="Mt8aVXoKBn8L2mbadpIQ8c" Name="Update" />
@@ -255,8 +246,6 @@
         <Link Id="Lf6J2ApJ9AGLiMrg9tYDHO" Ids="VkXdeeGByUPPnwD455lngH,BaiRSidROQkO3iu1xQL16c" />
         <Link Id="OeAfCQOxpVzPQ9jnWAKfeS" Ids="QU2hE8zYkFQMjhJin6Dd9V,Ug7p0627oUJLIQNkftzPuQ" />
         <Link Id="GqdVjpkTXVHLyOw0bPCogr" Ids="OXh15VmkYCSOKPgIrMDJPC,REcNZ8s7jfYQJjN6fBKWAT" />
-        <Link Id="TnrrSbDG0LmMwAlk1m6bGM" Ids="Iq1UIeAs3OhLK5HeBClXSO,LrdUZ9vkY3iPCUwzPHIfAZ" />
-        <Link Id="OLxnUjFw2OZMxS0ncO5OIM" Ids="T0jOH4cJ8ZWPyjCMVhk4xO,Eob6guglF2HOXaEPwSwJnA" />
         <Link Id="Pu7hiAm9GsKPUVOa6x4plc" Ids="QU2hE8zYkFQMjhJin6Dd9V,HxCAyItp4zDOuDAoQF0kLn" />
         <Link Id="JoEPuBoqTtDPI0DdqGftLy" Ids="OLDW4J9nqNDNxQGtcm1mQP,Do6CGVEKks9Ps2kbKyxAz9" />
         <Link Id="JW7jtcJpYmmPUU1YMUINzQ" Ids="Vt6eCaNAFVJPY5Ei6Fpfba,CAJ2g0av4HJPQFhYtYKXHh" />
@@ -268,6 +257,8 @@
         <Link Id="S2QTddo79zyOQRU6mz6VkA" Ids="R9RzMVVOPVvLDSrwB6Khv4,JRKY8egkhTMPKVJjHIJX9K" IsHidden="true" />
         <Link Id="Md8lGGTvw38MdTCKuaAqK5" Ids="OCvxQ6NiyvWQGeadfHnS3c,RyLM77HZiwXLHQvJWaXSVQ" IsHidden="true" />
         <Link Id="TTzwOaAeFcVLXehOYSm0ig" Ids="N99xLQWgihaMQpbhRX0KvV,LkpyFvF8gpQNMKkykYCSmo" IsHidden="true" />
+        <Link Id="PUrCQozSstWMC4Er2OQUhT" Ids="LOiBXZe5tmmMSoQDu3MSAK,LrdUZ9vkY3iPCUwzPHIfAZ" />
+        <Link Id="AdHVBHXh5ZJOryOsIWETmJ" Ids="U1BvgIiXr0jPfnsklpyfek,AvYwvzGOevhNEnSYSaBlvA" />
       </Patch>
     </Node>
   </Patch>

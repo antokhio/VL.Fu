@@ -96,6 +96,8 @@ namespace VL.Fu.Core.Rendering
         /// The local transformation is pushed onto the canvas and onto <see cref="CallerInfo.Transformation"/> alike,
         /// so both stay in sync for layers that read either one; the canvas is restored afterwards.
         /// A root remembers the caller's viewport for its next layout pass (see <see cref="CalculateRootLayout"/>).
+        /// A tooltip only draws the current layout: vvvv frames it around <see cref="Bounds"/>, so laying out into its viewport
+        /// would grow the root on every frame it is shown.
         /// A node that was not laid out yet draws nothing, since its place is unknown.
         /// A node with display none draws nothing either, and neither does its subtree, like in the layout.
         /// A node whose overflow is hidden or scroll clips its children to its padding box but not its own layer,
@@ -104,7 +106,7 @@ namespace VL.Fu.Core.Rendering
         /// </remarks>
         public void Render(CallerInfo caller)
         {
-            if (Parent is null)
+            if (Parent is null && !caller.IsTooltip)
             {
                 CaptureViewportArea(caller);
                 OnRenderingAsRoot();
@@ -149,14 +151,14 @@ namespace VL.Fu.Core.Rendering
         }
 
         /// <summary>
-        /// Called when a root starts rendering, before anything is drawn. Interaction uses it to catch up with nodes
-        /// that left the tree or stopped taking pointer events since the last notification.
+        /// Called when a root starts rendering, before anything is drawn, except in a tooltip. Interaction uses it to catch up
+        /// with nodes that left the tree or stopped taking pointer events since the last notification.
         /// </summary>
         protected virtual void OnRenderingAsRoot() { }
 
         /// <summary>
         /// Lays the tree out into the bounds set with <see cref="SetBounds"/>, otherwise into the viewport
-        /// the root was last rendered in, so the layout follows the window one frame later, as in ImGui.
+        /// the root was last rendered in, outside a tooltip, so the layout follows the window one frame later, as in ImGui.
         /// Does nothing on a child, or on a root that has neither yet.
         /// </summary>
         protected void CalculateRootLayout()
