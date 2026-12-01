@@ -126,6 +126,9 @@ namespace VL.Fu.Core.Interaction
         bool INotificationRoot.TryBuildHitPath(Vector2 position, SKMatrix parentToWindow, List<IInteractive> path) =>
             TryBuildHitPath(position, parentToWindow, path);
 
+        void INotificationRoot.CollectFrames(List<IInteractive> path, List<PendingNotification> output) =>
+            CollectFrames(path, output);
+
         bool IInteractionNode.IsHitTestable => HasLayout && IsDisplayed && _pointerEvents != PointerEvents.None;
 
         Vector2 IInteractionNode.TransformPivotInParent => TransformPivotInParent;
@@ -233,11 +236,13 @@ namespace VL.Fu.Core.Interaction
         /// <summary>
         /// Sends the cancels and leaves owed to nodes that left the tree, were hidden or stopped taking pointer events
         /// since the last notification, so a claim doesn't outlive its node until the pointer moves again.
+        /// Then gives every behavior that asks for it its frame, now that the patch has applied its values.
         /// </summary>
-        protected override void OnRenderingAsRoot()
+        protected override void OnRenderingAsRoot(CallerInfo caller)
         {
-            base.OnRenderingAsRoot();
+            base.OnRenderingAsRoot(caller);
             _dispatcher?.Sweep();
+            Dispatcher.RunFrame(caller);
         }
 
         /// <summary>
@@ -350,6 +355,43 @@ namespace VL.Fu.Core.Interaction
             }
 
             return processed;
+        }
+
+        /// <summary>
+        /// Adds a <see cref="FrameNotification"/> for every behavior in this subtree that is an <see cref="IFrameReceiver"/> and
+        /// wants a frame, aimed at that behavior alone along the path to its node. A node that isn't laid out or displayed is
+        /// skipped with its subtree, like input. Parents come before their children, behaviors in pin order.
+        /// </summary>
+        /// <param name="path">The nodes from the root down to this node's parent; left as it was.</param>
+        private void CollectFrames(List<IInteractive> path, List<PendingNotification> output)
+        {
+            if (!HasLayout || !IsDisplayed)
+                return;
+
+            path.Add(this);
+
+            var behaviors = _behaviors;
+            for (var i = 0; i < behaviors.Count; i++)
+            {
+                if (behaviors[i] is IFrameReceiver { WantsFrame: true })
+                {
+                    output.Add(
+                        new PendingNotification(
+                            new FrameNotification(null!),
+                            Delivery.Along(path, path.Count, path.Count - 1, behaviors[i])
+                        )
+                    );
+                }
+            }
+
+            var children = Children;
+            for (var i = 0; i < children.Count; i++)
+            {
+                if ((object)children[i] is Interactive<TSelf> child)
+                    child.CollectFrames(path, output);
+            }
+
+            path.RemoveAt(path.Count - 1);
         }
 
         private bool IsAttachedTo(IInteractive root)

@@ -880,7 +880,7 @@
             <Pin Id="PpqsHp8O4GELm46JvUmTST" Name="On Manipulation End" Kind="InputPin" IsHidden="true" />
             <Pin Id="PZZhPsjzTwINA5RnyP2LKn" Name="On Manipulation Cancel" Kind="InputPin" IsHidden="true" />
           </Node>
-          <Node Bounds="1075,60,105,19" Id="ACkmgUMfW8jN5E0c5nkG6z">
+          <Node Bounds="1075,60,125,19" Id="ACkmgUMfW8jN5E0c5nkG6z">
             <p:NodeReference LastCategoryFullName="Fu.Behaviors" LastDependency="VL.Fu.vl">
               <Choice Kind="NodeFlag" Name="Node" Fixed="true" />
               <Choice Kind="ProcessAppFlag" Name="CanvasProvider (Behavior)" />
@@ -888,9 +888,10 @@
             <Pin Id="IGO75hhDP7lO6mK8wiJWiH" Name="Node Context" Kind="InputPin" IsHidden="true" />
             <Pin Id="N8qIQsK4MbyNKHteuzM9WK" Name="View" Kind="InputPin" />
             <Pin Id="ID97dCPbTOAOkEnWDs0pCt" Name="Buttons" Kind="InputPin" />
-            <Pin Id="B2C1ye9eBp1N7aTdPbM4WV" Name="Min" Kind="InputPin" />
-            <Pin Id="KcNKqzIBqteQQMWVolNDAn" Name="Max" Kind="InputPin" />
+            <Pin Id="Plvs2FxCxfbLQ8KDUOvOPh" Name="Zoom Min" Kind="InputPin" />
+            <Pin Id="BxItmW5F6f5NyrHjSSO5h0" Name="Zoom Max" Kind="InputPin" />
             <Pin Id="PRs2hViCTFTMpcTvIAYtO5" Name="Wheel Step" Kind="InputPin" />
+            <Pin Id="MRcEYcllZymPDpVcQahXUE" Name="Pan Limit" Kind="InputPin" />
             <Pin Id="ESSZ31nY6QtOy5aNUmbdUb" Name="Enabled" Kind="InputPin" />
             <Pin Id="TK7t0bf3maPPlZPPCK4ETG" Name="Output" Kind="StateOutputPin" />
           </Node>
@@ -1070,6 +1071,64 @@
             <Pin Id="Nnk2tDc43rbMCT2loljmsG" Name="Author" Kind="InputPin" IsHidden="true" />
           </Node>
           <Pad Id="ACMwWMnFli2QL9XUHs9gG3" Comment="" Bounds="1300,-350,190,132" ShowValueBox="true" isIOBox="true" />
+          <Node Bounds="1147,-200,61,19" Id="IszJd5KnXHqQVTRSP7Ndsw">
+            <p:NodeReference LastCategoryFullName="2D.Rectangle" LastDependency="VL.CoreLib.vl">
+              <Choice Kind="NodeFlag" Name="Node" Fixed="true" />
+              <Choice Kind="OperationCallFlag" Name="Rectangle (Join)" />
+            </p:NodeReference>
+            <Pin Id="BqHISV43FvtQDvkirnWX4w" Name="Position" Kind="InputPin" />
+            <Pin Id="JYG0fqbfZXZOr3hoOoVDTC" Name="Size" Kind="InputPin" />
+            <Pin Id="AWevm1edfnFLVmMATlvHVB" Name="Anchor" Kind="InputPin" />
+            <Pin Id="GcGFD3MJl5UOObeRul63W2" Name="Output" Kind="StateOutputPin" />
+          </Node>
+          <Node Bounds="1184,-109,51,26" Id="IjNbUOfVWgoNJZC9iD6nQz">
+            <p:NodeReference LastCategoryFullName="2D.Rectangle" LastDependency="VL.CoreLib.vl">
+              <Choice Kind="NodeFlag" Name="Node" Fixed="true" />
+              <Choice Kind="OperationCallFlag" Name="Inflate (Uniform)" />
+            </p:NodeReference>
+            <Pin Id="KR9389Khe7VMU5pP7djWHy" Name="Input" Kind="StateInputPin" />
+            <Pin Id="FHeDvMIHkbnQX2SE2wracc" Name="Offset" Kind="InputPin" DefaultValue="5" />
+            <Pin Id="Mh4lMMp1zz2NlcuzUfDNxT" Name="Output" Kind="StateOutputPin" />
+          </Node>
+          <Node Bounds="1145,241,101,82" Id="OV7TqtT330DNxEabf3PWdZ">
+            <p:NodeReference LastCategoryFullName="Primitive" LastDependency="Builtin">
+              <Choice Kind="StatefulRegion" Name="Region (Stateful)" Fixed="true" />
+              <CategoryReference Kind="Category" Name="Primitive" />
+              <Choice Kind="ProcessStatefulRegion" Name="Cache" />
+            </p:NodeReference>
+            <Pin Id="UL6qVnPBO0tMzAtLWGVrnq" Name="Force" Kind="InputPin" />
+            <Pin Id="KnCTYyt6kzlLaZtA6AA3Xr" Name="Dispose Cached Outputs" Kind="InputPin" />
+            <Pin Id="Qi4t9mRrUd6MJuq5Anv30B" Name="Has Changed" Kind="OutputPin" />
+            <Patch Id="NH4igI9crwILYOcm0und6j" ManuallySortedPins="true">
+              <Patch Id="Rx8UEn2WVuCOYEfENmFm2t" Name="Create" ManuallySortedPins="true" />
+              <Patch Id="LWtQZpEby91PYzTmonVwYV" Name="Then" ManuallySortedPins="true" />
+              <Node Bounds="1163,271,71,26" Id="Siwq6kHV6fQLKwJvoWkVMe">
+                <p:NodeReference LastCategoryFullName="Fu.Behaviors.CanvasProvider" LastDependency="VL.Fu.vl" OverloadStrategy="AllPinsThatAreNotCommon">
+                  <Choice Kind="NodeFlag" Name="Node" Fixed="true" />
+                  <FullNameCategoryReference ID="Fu.Behaviors.CanvasProvider" />
+                  <Choice Kind="OperationCallFlag" Name="Frame" />
+                  <PinReference Kind="InputPin" Name="Center" />
+                  <PinReference Kind="InputPin" Name="Zoom" />
+                </p:NodeReference>
+                <Pin Id="Gl6cULLenNsLnpZDum0Dt2" Name="Input" Kind="StateInputPin" />
+                <Pin Id="QCQ4ozD7XYcQa7P4eQ7h0O" Name="Center" Kind="InputPin" />
+                <Pin Id="E2UcAAbvi31MrZC7hbkrp2" Name="Zoom" Kind="InputPin" DefaultValue="1" />
+              </Node>
+            </Patch>
+          </Node>
+          <Pad Id="FgIenC3tCTaM84jukbm5lM" Comment="Force" Bounds="1147,180,35,35" ShowValueBox="true" isIOBox="true" Value="false">
+            <p:TypeAnnotation LastCategoryFullName="Primitive" LastDependency="VL.CoreLib.vl">
+              <Choice Kind="ImmutableTypeFlag" Name="Boolean" />
+            </p:TypeAnnotation>
+            <p:ValueBoxSettings>
+              <p:buttonmode p:Assembly="VL.UI.Forms" p:Type="VL.HDE.PatchEditor.Editors.ButtonModeEnum">Bang</p:buttonmode>
+            </p:ValueBoxSettings>
+          </Pad>
+          <Pad Id="IWgFF028zDALCi14kPvjcA" Comment="" Bounds="1216,200,35,28" ShowValueBox="true" isIOBox="true" Value="-10, -10">
+            <p:TypeAnnotation LastCategoryFullName="2D" LastDependency="VL.CoreLib.vl">
+              <Choice Kind="TypeFlag" Name="Vector2" />
+            </p:TypeAnnotation>
+          </Pad>
         </Canvas>
         <Patch Id="H1ozNsXQoGEOgBzZ2qaLZt" Name="Create" />
         <Patch Id="Mt8aVXoKBn8L2mbadpIQ8c" Name="Update" />
@@ -1152,6 +1211,13 @@
         <Link Id="TBgCNQWbgthPpZEgy8Rpeh" Ids="JiLuUDld6WBOsO5WUrYlYR,HJGkgUPnnBwLjkKsGJF6Zl" />
         <Link Id="Je0kG4jsWGkLb4UwTY1lrO" Ids="VeMHT5f55hhQAq1uM8Rn1O,IK4KPsFBJXOMf0Boiz4Pg8" />
         <Link Id="BsjdBl6dYATPimi7sXTnoc" Ids="VeMHT5f55hhQAq1uM8Rn1O,ACMwWMnFli2QL9XUHs9gG3" />
+        <Link Id="N2Ql2Re5osHO1JohdUNAgI" Ids="G5oszr0L1hvNzIb9a3phTg,BqHISV43FvtQDvkirnWX4w" />
+        <Link Id="TlJXxFWyf1JM22uZIrH4Ig" Ids="IpBofjgk66OLl4k84T07vx,JYG0fqbfZXZOr3hoOoVDTC" />
+        <Link Id="QpeYb7zEXezObzEMO2FNp3" Ids="GcGFD3MJl5UOObeRul63W2,KR9389Khe7VMU5pP7djWHy" />
+        <Link Id="OLazzsGDPIbNGmaqba1iLT" Ids="Mh4lMMp1zz2NlcuzUfDNxT,MRcEYcllZymPDpVcQahXUE" />
+        <Link Id="NlbbCSskDggLsWcIrclqxL" Ids="FgIenC3tCTaM84jukbm5lM,UL6qVnPBO0tMzAtLWGVrnq" />
+        <Link Id="RfJWb9cHC8VO5kySvRf5I4" Ids="TK7t0bf3maPPlZPPCK4ETG,Gl6cULLenNsLnpZDum0Dt2" />
+        <Link Id="HLUK0ZZkS4ZOOCrrsJGt0S" Ids="IWgFF028zDALCi14kPvjcA,QCQ4ozD7XYcQa7P4eQ7h0O" />
       </Patch>
     </Node>
   </Patch>

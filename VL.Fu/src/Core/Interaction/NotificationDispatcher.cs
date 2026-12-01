@@ -32,6 +32,8 @@ namespace VL.Fu.Core.Interaction
         private readonly List<PendingNotification> _pending = new();
         private readonly List<IInteractive> _previousHover = new();
         private readonly List<IInteractive> _hoverBuffer = new();
+        private readonly List<IInteractive> _framePath = new();
+        private readonly List<PendingNotification> _frames = new();
 
         private TimeProvider _clock = TimeProvider.System;
         private long _origin = TimeProvider.System.GetTimestamp();
@@ -129,6 +131,39 @@ namespace VL.Fu.Core.Interaction
             {
                 _running = false;
                 _outbox.Clear();
+            }
+        }
+
+        /// <summary>
+        /// Gives every behavior of the displayed tree that is an <see cref="IFrameReceiver"/> and wants a frame one
+        /// <see cref="FrameNotification"/>, each as a pass of its own followed by what it queued (task 14 §1).
+        /// Called by the root when it renders, after the sweep; does nothing while a pass is running.
+        /// </summary>
+        public void RunFrame(CallerInfo caller)
+        {
+            if (_running)
+                return;
+
+            _framePath.Clear();
+            _frames.Clear();
+            _root.CollectFrames(_framePath, _frames);
+            if (_frames.Count == 0)
+                return;
+
+            _running = true;
+            try
+            {
+                foreach (var frame in _frames)
+                {
+                    RunPass(frame.Notification, caller, frame.Delivery);
+                    Drain();
+                }
+            }
+            finally
+            {
+                _running = false;
+                _outbox.Clear();
+                _frames.Clear();
             }
         }
 

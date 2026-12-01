@@ -75,7 +75,5 @@ invalid areas are ignored. `CanvasProviderTests.InvalidZoom_IsIgnored` covers th
 
 ## Deferred
 
-- Fit: a trigger that frames the content, or an area of it, with a margin. Previous design: scale
-  `s = min((W − 2m) / a.Width, (H − 2m) / a.Height)`, then centre the area; it needs the frame pass of
-  [task-interaction-14](task-interaction-14-selection-timing.md) to read the layout. Only when a patch needs it.
+- Fit: moved to [task-interaction-16](task-interaction-16-canvas-framing.md) as `Frame` methods.
 - An animated fit.

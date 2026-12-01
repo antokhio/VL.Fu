@@ -126,7 +126,14 @@ See O1. Recommended:
 
 ## As built
 
-(to fill in)
+§1, the frame pass, was built first for [task-interaction-16](task-interaction-16-canvas-framing.md); §2–5 are still open, with O1 and O3 undecided.
+
+- **O2: B.** `RunFrame` walks every displayed node each frame (`Interactive.CollectFrames`, reached through `INotificationRoot`); no receiver count. The render walks them anyway, and it is simpler. A count can be added later if it shows in a profile.
+- `Renderable.OnRenderingAsRoot` now receives the render's `CallerInfo`, which the frame passes run with. `Interactive` creates the dispatcher there if no notification has yet, so a request made before any input is still applied.
+- `FrameNotification` isn't in `NotificationClassifier`: it is internal, and only `RunFrame` delivers it, with an explicit control delivery.
+- `RunFrame` collects all receivers first, then runs each frame as its own pass and drains the outbox after it. A receiver that starts wanting a frame during the pass gets it on the next frame.
+- `BehaviorScene.Frame()` lays the scene out and calls the root's `OnRenderingAsRoot` through a test hook; it doesn't apply channels, which the tests that need it do themselves.
+- `FramePassTests` (7): one frame per render, the node's space, `WantsFrame` false, a hidden ancestor, only the receiver, parents first, a dispatch from a frame delivered in that frame. The tooltip case is covered by the existing `Renderable` guard and its tests.
 
 ## Risk
 

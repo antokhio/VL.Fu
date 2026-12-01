@@ -34,9 +34,9 @@ namespace VL.Fu.Tests.Core.Rendering
 
             public void LayoutRoot() => CalculateRootLayout();
 
-            protected override void OnRenderingAsRoot()
+            protected override void OnRenderingAsRoot(CallerInfo caller)
             {
-                base.OnRenderingAsRoot();
+                base.OnRenderingAsRoot(caller);
                 RootRenders++;
             }
 

@@ -224,6 +224,16 @@ Some fan-out notifications are questions, not events. The provider needs the ans
 - Handlers of a query **only add to the notification's accumulator.** They must not write channels, request capture or dispatch. Under a query, the pass rejects those calls with a warning, so a query can't start a cascade.
 - Queries are the only exception to rule 2 of §4.1.
 
+### 4.4 Frame pass
+
+Some behaviors need a turn after the patch has applied its values, with no input to carry it ([task-interaction-14](../tasks/task-interaction-14-selection-timing.md) §1):
+- a behavior opts in by implementing the internal `IFrameReceiver`; while `WantsFrame` is true it gets one `FrameNotification` per frame;
+- the root's `OnRenderingAsRoot(caller)` runs `Sweep` and then `RunFrame`, so it happens once per render, after the patch's mainloop, and never in a tooltip render;
+- `RunFrame` walks the displayed tree, parents before children and behaviors in pin order, and delivers each frame as a control pass along a snapshot of the path with `Direct` set to the receiver, so the node's layer, its other behaviors and its ancestors see nothing;
+- each frame is its own pass, and what it queues drains before the next frame, so writes go through the outbox as usual.
+
+Used by `CanvasProvider` framing (§8).
+
 ---
 
 ## 5. Claims and capture
@@ -451,6 +461,11 @@ Limits ([task-interaction-13](../tasks/task-interaction-13-canvas-limits-fit.md)
 - `SetZoom(zoomMin, zoomMax, wheelStep)` limits the absolute scale;
 - `SetPanLimit` takes an optional area in the content's space; gestures keep the visible area inside it, and centre it on an axis where it is smaller;
 - a `View` the patch writes outside either limit is kept, and gestures only move it back.
+
+Framing ([task-interaction-16](../tasks/task-interaction-16-canvas-framing.md)):
+- the extension nodes `Frame(rect, padding)`, `Frame(center, zoom)` and `FrameRegion(rects, padding)` store one request, which the frame pass (§4.4) applies with the layout of that frame;
+- the request is in the content's space and the padding in the canvas's units; the result obeys the zoom limits and, strictly, the pan limit;
+- a call cancels a running pan or pinch, and works while the canvas is disabled.
 
 ### 8.1 Context menu
 

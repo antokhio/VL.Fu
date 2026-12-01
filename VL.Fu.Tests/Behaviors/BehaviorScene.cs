@@ -29,6 +29,11 @@ namespace VL.Fu.Tests.Behaviors
             public YGNode* Native => Handle;
 
             public SKMatrix Local => LocalTransformation;
+
+            /// <summary>
+            /// Runs what a root does when it starts rendering, without drawing: the sweep, then the frame pass.
+            /// </summary>
+            public void StartRendering() => OnRenderingAsRoot(CallerInfo.Default);
         }
 
         private static readonly Vector2 Area = new(100, 100);
@@ -113,6 +118,16 @@ namespace VL.Fu.Tests.Behaviors
         }
 
         public bool Notify(INotification notification) => Root.Notify(notification, CallerInfo.Default);
+
+        /// <summary>
+        /// Lays the scene out again and starts rendering the root, as the renderer does once per frame after the patch
+        /// applied its values: owed cancels are swept, then every behavior that wants a frame gets one.
+        /// </summary>
+        public void Frame()
+        {
+            Root.CalculateLayout();
+            Root.StartRendering();
+        }
 
         public bool Down(float x, float y, MouseButtons button = MouseButtons.Left, Keys modifiers = Keys.None) =>
             Notify(new MouseDownNotification(new Vector2(x, y), Area, button, modifiers, null!));

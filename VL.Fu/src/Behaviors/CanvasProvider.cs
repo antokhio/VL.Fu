@@ -37,9 +37,14 @@ namespace VL.Fu.Behaviors
     /// because another gesture took the pointer, Esc was pressed, the pointer was lost or the behavior was disabled,
     /// <see cref="View"/> returns to its value at the start of the gesture.
     /// </para>
+    /// <para>
+    /// The <c>Frame</c> and <c>FrameRegion</c> nodes of <see cref="CanvasProviderExtensions"/> move the view to show an area or a point
+    /// of the content. The last call is applied on the next frame, within the zoom limits and the pan limit; it cancels a running pan
+    /// or pinch, and works while the canvas is disabled.
+    /// </para>
     /// </remarks>
     [ProcessNode(Name = "CanvasProvider (Behavior)", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
-    public sealed class CanvasProvider : NodeBase, IBehavior
+    public sealed class CanvasProvider : NodeBase, IBehavior, IFrameReceiver
     {
         private readonly DragGestureRecognizer _pan = new();
         private readonly PinchGestureRecognizer _pinch = new();
@@ -63,6 +68,7 @@ namespace VL.Fu.Behaviors
         private Vector2 _panPressInWindow = Vector2.Zero;
         private Vector2 _panLastInWindow = Vector2.Zero;
         private SKMatrix _pinchParentToNode = SKMatrix.Identity;
+        private FrameRequest? _frameRequest = null;
 
         [Fragment]
         public CanvasProvider([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
@@ -184,9 +190,29 @@ namespace VL.Fu.Behaviors
             _enabled = enabled;
         }
 
+        bool IFrameReceiver.WantsFrame => _frameRequest.HasValue;
+
+        /// <summary>
+        /// Stores <paramref name="request"/> to be applied on the next frame, replacing one that is still pending,
+        /// and cancels a running pan or pinch like <see cref="SetView"/>. The extensions in <see cref="CanvasProviderExtensions"/>
+        /// validate the request before they call this.
+        /// </summary>
+        internal void RequestFrame(FrameRequest request)
+        {
+            CancelGesture();
+            _frameRequest = request;
+        }
+
         public bool Notify(INotification notification, CallerInfo caller)
         {
             SettleOwed(notification);
+
+            // Framing works while disabled: Enabled only turns user input off.
+            if (notification is FrameNotification)
+            {
+                ApplyFrameRequest(notification);
+                return false;
+            }
 
             if (!_enabled)
                 return false;
@@ -345,7 +371,7 @@ namespace VL.Fu.Behaviors
                 .PreConcat(SKMatrix.CreateTranslation(-cursorInNode.X, -cursorInNode.Y));
 
             var zoomed = GestureMath.ComposeAboutPivot(in view, PivotOfContent(sample.Node), in delta);
-            _view?.EnsureValue(LimitPan(zoomed, in view, FrameOf(sample.Node)));
+            _view?.EnsureValue(LimitPan(zoomed, view, FrameOf(sample.Node)));
             return true;
         }
 
@@ -358,7 +384,7 @@ namespace VL.Fu.Behaviors
                 GestureMath.Map(in _panWindowToNode, _panLastInWindow) - GestureMath.Map(in _panWindowToNode, _panPressInWindow);
 
             var panned = _viewAtStart * Matrix.Translation(offsetInNode.X, offsetInNode.Y, 0f);
-            _view?.EnsureValue(LimitPan(panned, in _viewAtStart, _frameAtStart));
+            _view?.EnsureValue(LimitPan(panned, _viewAtStart, _frameAtStart));
         }
 
         /// <summary>
@@ -376,22 +402,91 @@ namespace VL.Fu.Behaviors
                 .PreConcat(SKMatrix.CreateTranslation(-atPairInNode.X, -atPairInNode.Y));
 
             var pinched = GestureMath.ComposeAboutPivot(in _viewAtStart, _pivotAtStart, in delta);
-            _view?.EnsureValue(LimitPan(pinched, in _viewAtStart, _frameAtStart));
+            _view?.EnsureValue(LimitPan(pinched, _viewAtStart, _frameAtStart));
+        }
+
+        /// <summary>
+        /// Applies the pending frame request with the layout of the node <paramref name="notification"/> came through, cancelling
+        /// a gesture that started since the request. A canvas without content keeps the request for a later frame.
+        /// </summary>
+        private void ApplyFrameRequest(INotification notification)
+        {
+            if (_frameRequest is not { } request)
+                return;
+
+            if (notification.Sender is not FuNotificationSender { Node: var node } || FrameOf(node) is not { } frame)
+                return;
+
+            _frameRequest = null;
+            CancelGesture();
+            _view?.EnsureValue(FramedView(in request, in frame));
+        }
+
+        /// <summary>
+        /// The view that shows the centre of the request's area at the centre of the visible area, scaled to the request's zoom
+        /// or to fit the area inside the padding, within the zoom limits and moved inside <see cref="PanLimit"/>.
+        /// </summary>
+        /// <remarks>
+        /// The content maps into this node's space as <c>q → Q + s·(q − P) + t</c>, so the area's centre <c>c</c> lands on
+        /// the visible area's centre <c>k</c> with <c>t = k − Q − s·(c − P)</c>.
+        /// </remarks>
+        private Matrix FramedView(in FrameRequest request, in ContentFrame frame)
+        {
+            var area = request.Area;
+            var visible = frame.Visible;
+            float scale;
+            if (!float.IsNaN(request.Zoom))
+            {
+                scale = request.Zoom;
+            }
+            else if (area.Width > 0f || area.Height > 0f)
+            {
+                scale = float.PositiveInfinity;
+                if (area.Width > 0f)
+                    scale = MathF.Min(scale, Room(visible.Width, request.Padding) / area.Width);
+                if (area.Height > 0f)
+                    scale = MathF.Min(scale, Room(visible.Height, request.Padding) / area.Height);
+            }
+            else
+            {
+                var current = _view!.Value;
+                scale = GestureMath.ScaleOf(in current);
+                if (!IsPositive(scale))
+                    scale = 1f;
+            }
+
+            scale = Math.Clamp(scale, _zoomMin, _zoomMax);
+
+            var center = new Vector2(area.X + area.Width / 2f, area.Y + area.Height / 2f);
+            var visibleCenter = new Vector2(visible.X + visible.Width / 2f, visible.Y + visible.Height / 2f);
+            var t = visibleCenter - frame.PivotInNode - scale * (center - frame.PivotInContent);
+            var view = Matrix.Scaling(scale, scale, 1f) * Matrix.Translation(t.X, t.Y, 0f);
+            return LimitPan(view, null, frame);
+        }
+
+        /// <summary>
+        /// What is left of <paramref name="extent"/> inside <paramref name="padding"/> on both sides, or the whole extent
+        /// when the padding leaves nothing: the area is fitted without it rather than not at all.
+        /// </summary>
+        private static float Room(float extent, float padding)
+        {
+            var inside = extent - 2f * padding;
+            return inside > 0f ? inside : extent;
         }
 
         /// <summary>
         /// <paramref name="view"/> moved the least so that <see cref="PanLimit"/> covers the visible area, or centered on an axis
         /// where it is smaller. As much as <paramref name="reference"/>, the view the gesture started from, already shows past it
-        /// is tolerated, so a view set outside doesn't jump and can only move back.
+        /// is tolerated, so a view set outside doesn't jump and can only move back. Without a reference nothing is tolerated.
         /// </summary>
-        private Matrix LimitPan(Matrix view, in Matrix reference, ContentFrame? frame)
+        private Matrix LimitPan(Matrix view, Matrix? reference, ContentFrame? frame)
         {
             if (!_panLimit.HasValue || frame is not { } f)
                 return view;
 
             var limit = _panLimit.Value;
             var (low, high) = ShiftRange(in view, in f, limit);
-            var (referenceLow, referenceHigh) = ShiftRange(in reference, in f, limit);
+            var (referenceLow, referenceHigh) = reference is { } r ? ShiftRange(in r, in f, limit) : (Vector2.Zero, Vector2.Zero);
             var shift = new Vector2(
                 Shift(low.X, high.X, referenceLow.X, referenceHigh.X),
                 Shift(low.Y, high.Y, referenceLow.Y, referenceHigh.Y)
@@ -433,15 +528,21 @@ namespace VL.Fu.Behaviors
             return (new Vector2(lowX, lowY), new Vector2(highX, highY));
         }
 
+        /// <remarks>
+        /// The range is inverted exactly when the limit is smaller, so that is what decides: comparing the widths separately can
+        /// disagree by a rounding error when the limit just fits, as after framing it, and leave an inverted range.
+        /// </remarks>
         private static (float Low, float High) AxisRange(float shownFrom, float shownTo, float visibleFrom, float visibleTo)
         {
-            if (shownTo - shownFrom < visibleTo - visibleFrom)
+            var low = visibleTo - shownTo;
+            var high = visibleFrom - shownFrom;
+            if (low > high)
             {
-                var center = (visibleFrom + visibleTo - shownFrom - shownTo) / 2f;
+                var center = (low + high) / 2f;
                 return (center, center);
             }
 
-            return (visibleTo - shownTo, visibleFrom - shownFrom);
+            return (low, high);
         }
 
         /// <summary>
@@ -594,9 +695,9 @@ namespace VL.Fu.Behaviors
             return new ContentFrame(pivot, pivot - new Vector2(box.X, box.Y), visible);
         }
 
-        private static bool IsPositive(float value) => float.IsFinite(value) && value > 0f;
+        internal static bool IsPositive(float value) => float.IsFinite(value) && value > 0f;
 
-        private static bool IsValidArea(RectangleF area) =>
+        internal static bool IsValidArea(RectangleF area) =>
             float.IsFinite(area.X)
             && float.IsFinite(area.Y)
             && float.IsFinite(area.Width)
@@ -609,5 +710,18 @@ namespace VL.Fu.Behaviors
         /// <c>T(PivotInNode) · View · T(−PivotInContent)</c>.
         /// </summary>
         private readonly record struct ContentFrame(Vector2 PivotInNode, Vector2 PivotInContent, RectangleF Visible);
+
+        /// <summary>
+        /// What a framing call asks for: an area of the content, in its own space, to centre in the visible area,
+        /// and the scale to show it at.
+        /// </summary>
+        /// <param name="Padding">Kept free on every side of a fitted area, in this node's units.</param>
+        /// <param name="Zoom">The scale of the view; NaN fits the area inside the padding instead.</param>
+        internal readonly record struct FrameRequest(RectangleF Area, float Padding, float Zoom)
+        {
+            public static FrameRequest Fit(RectangleF area, float padding) => new(area, padding, float.NaN);
+
+            public static FrameRequest At(Vector2 center, float zoom) => new(new RectangleF(center.X, center.Y, 0f, 0f), 0f, zoom);
+        }
     }
 }

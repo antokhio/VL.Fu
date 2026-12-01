@@ -110,7 +110,7 @@ namespace VL.Fu.Core.Rendering
             if (Parent is null && !caller.IsTooltip)
             {
                 CaptureViewportArea(caller);
-                OnRenderingAsRoot();
+                OnRenderingAsRoot(caller);
             }
 
             if (!HasLayout || !IsDisplayed)
@@ -153,9 +153,11 @@ namespace VL.Fu.Core.Rendering
 
         /// <summary>
         /// Called when a root starts rendering, before anything is drawn, except in a tooltip. Interaction uses it to catch up
-        /// with nodes that left the tree or stopped taking pointer events since the last notification.
+        /// with nodes that left the tree or stopped taking pointer events since the last notification, and to give behaviors
+        /// that ask for it their frame.
         /// </summary>
-        protected virtual void OnRenderingAsRoot() { }
+        /// <param name="caller">The caller the root renders with.</param>
+        protected virtual void OnRenderingAsRoot(CallerInfo caller) { }
 
         /// <summary>
         /// Lays the tree out into the bounds set with <see cref="SetBounds"/>, otherwise into the viewport

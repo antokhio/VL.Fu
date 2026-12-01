@@ -44,5 +44,11 @@ namespace VL.Fu.Core.Interaction
 
         /// <inheritdoc cref="Interactive{TSelf}.TryBuildHitPath"/>
         bool TryBuildHitPath(Vector2 position, SKMatrix parentToWindow, List<IInteractive> path);
+
+        /// <summary>
+        /// Adds a frame delivery to <paramref name="output"/> for every behavior of the displayed tree that wants one.
+        /// <paramref name="path"/> is a buffer, empty before and after.
+        /// </summary>
+        void CollectFrames(List<IInteractive> path, List<PendingNotification> output);
     }
 }
