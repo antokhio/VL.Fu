@@ -63,7 +63,7 @@ A behavior can ask for one delivery per frame, after the patch has applied its v
 
 ### 4. Bounds space (camera lag)
 
-See O3. The recommended way is to report the bounds in the content's space when the provider sits on a canvas, so the camera never changes them and a visual drawn inside the content moves with it in the same frame.
+See O3, decided C (D5): the bounds stay in node space, and a `CanvasProvider` on the same node hands its new view to the provider when it writes it, so the bounds are mapped through it in the same delivery.
 
 ### 5. Live marquee (issue 1a)
 
@@ -82,11 +82,11 @@ See O1. Recommended:
 | D2 | `RefreshBounds` keeps its place in `Notify`; the frame pass adds a refresh, it doesn't move it. |
 | D3 | During a group move the bounds are predicted from the delta and written with the items (§3); the frame pass corrects them. |
 | D4 | O1: A. The marquee selects live while dragging; a cancel restores the baseline. |
-| D5 | O3: A. `SetBoundsSpace(SelectionBoundsSpace space = Node)`, with `Node` or `Content`. |
+| D5 | O3: C. Built first as A (`SetBoundsSpace(Node \| Content)`), then replaced: with `Content` the bounds were drawn inside the content and the marquee outside it, and a visual inside the content scales with the zoom. Node space with the canvas's view handed over keeps both visuals on the canvas node, on time and at a constant size. |
 
 ## Open choices
 
-All decided: O1 A (D4), O2 B (see As built), O3 A (D5).
+All decided: O1 A (D4), O2 B (see As built), O3 C (D5).
 
 **O1. Live marquee.**
 - **A (recommended).** Select live while dragging (§5): the items show their state as the marquee covers them; cancel restores the baseline.
@@ -97,9 +97,9 @@ All decided: O1 A (D4), O2 B (see As built), O3 A (D5).
 - **B.** Walk every displayed node every frame. Simpler, O(nodes) always.
 
 **O3. Bounds space.**
-- **A (recommended).** `SetBoundsSpace(SelectionBoundsSpace space = Node)` with `Node` (today) or `Content` (the provider node's first child, as `CanvasProvider` defines it). With `Content` the camera doesn't change the bounds, so issue 3 goes away entirely; the visual goes inside the content.
+- **A.** `SetBoundsSpace(SelectionBoundsSpace space = Node)` with `Node` (today) or `Content` (the provider node's first child, as `CanvasProvider` defines it). With `Content` the camera doesn't change the bounds, so issue 3 goes away entirely; the visual goes inside the content.
 - **B.** Keep node space and accept a one-frame lag during camera motion; it settles when the camera stops (§2).
-- **C.** Have `CanvasProvider` tell the provider its view delta, so the provider predicts the bounds as in §3. That couples two behaviors.
+- **C (chosen).** Have `CanvasProvider` tell the provider its view delta, so the provider predicts the bounds as in §3. That couples two behaviors.
 
 ## Tests
 
@@ -117,7 +117,7 @@ All decided: O1 A (D4), O2 B (see As built), O3 A (D5).
 `VL.Fu.Tests\Behaviors\SelectionTimingTests.cs`:
 - issue 2: a group drag ends, `Frame()`, and the bounds equal the items' box with no further input;
 - during a group drag the bounds written with each move equal the box after `Frame()` (translation, and a rotation through `Transformable`);
-- issue 3: the camera view changes, `Frame()`, and the bounds update with no pointer input; with O3 A and `Content` they don't change at all;
+- issue 3: the camera view changes and the bounds move in the same delivery, before the patch applies the view;
 - issue 1(b): the patch writes `IsSelected`, `Frame()`, and the bounds include the item;
 - issue 1(a) with O1 A: items covered mid-drag are selected; uncovering deselects; Shift and Ctrl work against the baseline; Esc restores it; the write order keeps deselects first;
 - the existing `SelectionTests`, `MarqueeHierarchyTests`, `SelectionKindTests` and `GroupManipulationTests` pass, with changes only where O1 moves the selection from release to mid-drag.
@@ -130,7 +130,7 @@ All decided: O1 A (D4), O2 B (see As built), O3 A (D5).
 
 ## As built
 
-§1, the frame pass, was built first for [task-interaction-16](task-interaction-16-canvas-framing.md); §2–5 followed with O1 A and O3 A.
+§1, the frame pass, was built first for [task-interaction-16](task-interaction-16-canvas-framing.md); §2–5 followed with O1 A and O3 C.
 
 - **O2: B.** `RunFrame` walks every displayed node each frame (`Interactive.CollectFrames`, reached through `INotificationRoot`); no receiver count. The render walks them anyway, and it is simpler. A count can be added later if it shows in a profile.
 - `Renderable.OnRenderingAsRoot` now receives the render's `CallerInfo`, which the frame passes run with. `Interactive` creates the dispatcher there if no notification has yet, so a request made before any input is still applied.
@@ -144,11 +144,12 @@ All decided: O1 A (D4), O2 B (see As built), O3 A (D5).
 - **§3 without a transaction callback.** The group phases are already dispatched into the provider's node, so `Notify` handles a `GroupManipulationNotification` of its own transaction before the enabled check: `Begin` keeps the bounds and the window mappings at the start, `Apply` writes the start bounds conjugated by `DeltaInWindow`, `Cancel` writes the start bounds back, `End` stops predicting. Every driver (the provider, an item's `Movable` or `Transformable`) is covered the same way. `GroupManipulationNotification` gained an internal `DeltaInWindow`.
 - While a prediction runs, the refresh at the top of `Notify` measures but doesn't write, so several moves within one frame never write the stale, measured box in between. The frame refresh always writes and corrects the prediction.
 - With rotation the prediction is the box of the rotated start box, which contains the measured one; the frame replaces it.
-- **§4.** `Content` maps through the first child's `LocalTransformation`, added to `IInteractionNode` for this. Without a first child, or with a singular transformation, there are no bounds. The press test that decides between a group move and a marquee uses the same mapping. `MarqueeRect` and the marquee area stay in node space; only `SelectionBounds` follows the space. An undefined value is warned about and ignored.
+- **§4.** Every `CanvasProvider` view write goes through `WriteView`, which hands the content's new mapping, `T(PivotInNode) · View · T(−PivotInContent)`, to a `SelectionProvider` on the same node with the notification being delivered (`OnViewWritten`). The provider then asks for the bounds in the content's space, through the content's current `LocalTransformation` (added to `IInteractionNode` for this), maps them through the new view and writes them at once, whichever of the two behaviors comes first. It keeps doing so until the content's transformation changes, which means the patch applied the view; a patch that never applies it gets measured bounds after two of the provider's frames. During a group move the camera shows in the bounds with the next frame. A view written by a setter's cancel has no notification, so it shows with the next frame. `SelectionBounds` and `MarqueeRect` are both in node space.
+- The pin order: `SetMarquee(bool enabled, MouseButtons buttons)` made a second `Enabled` pin, which VL placed with `SetEnabled`'s. It is now `SetMarquee(bool marquee, MouseButtons marqueeButtons)`, with the buttons an optional pin.
 - **§5.** The items are collected on every move, not once at the grant, so their bounds follow a camera that moves mid-drag. The baseline is keyed by node and keeps the state first seen, so an item found later in the drag joins it. The modifiers come from the latest sample, so Shift or Ctrl can change mid-drag. The release writes nothing more and no longer dispatches `SelectionAction.Marquee` (it stays in the enum and in `Resolve`). The baseline is restored without a pass, so the setters that cancel (`SetEnabled(false)`, `SetMarquee(false)`, `SetMode(Single)`, `SetMarqueeRect`) restore it too.
 - `SelectionTests`: the marquee test now asserts the selection mid-drag instead of on release. The other suites passed unchanged.
 - `BehaviorScene.AddChildren` creates several children at once.
-- `SelectionTimingTests` (20): §2 frame refresh and `WantsFrame`; §3 drag by an item and by the provider (the written sequence, no stale step), release, Esc, pinch scale, rotation; §4 node space follows the camera, content space doesn't, a press in content space, an undefined space; §5 live select and deselect, the write order, Shift, Ctrl, Esc, disable, and the bounds following the live selection.
+- `SelectionTimingTests` (22): §2 frame refresh and `WantsFrame`; §3 drag by an item and by the provider (the written sequence, no stale step), release, Esc, pinch scale, rotation; §4 framing in either behavior order, the wheel, a pan and its cancel, a patch that doesn't apply the view, a press after the camera moved; §5 live select and deselect, the write order, Shift, Ctrl, Esc, disable, and the bounds following the live selection.
 
 ## Risk
 

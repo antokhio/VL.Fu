@@ -33,24 +33,6 @@ namespace VL.Fu.Behaviors
     }
 
     /// <summary>
-    /// The space a <see cref="SelectionProvider"/> reports <see cref="SelectionProvider.SelectionBounds"/> in.
-    /// </summary>
-    public enum SelectionBoundsSpace
-    {
-        /// <summary>
-        /// The provider node's own space. A camera that moves the items, like a <see cref="CanvasProvider"/> on the same node,
-        /// moves the bounds too.
-        /// </summary>
-        Node,
-
-        /// <summary>
-        /// The space of the provider node's first child, the content of a <see cref="CanvasProvider"/> on the same node.
-        /// The camera doesn't change the bounds, so a visual of them goes inside the content, or is mapped through the same view.
-        /// </summary>
-        Content,
-    }
-
-    /// <summary>
     /// Makes the node it is attached to a selection scope: the <see cref="SelectableBehavior"/> items below it select together,
     /// and its own background clears the selection on a click and draws a marquee on a drag.
     /// </summary>
@@ -67,7 +49,7 @@ namespace VL.Fu.Behaviors
     /// contains are selected: an item inside it hides the items below it that are inside too, in every mode. Shift adds them, Ctrl
     /// flips them, and neither deselects anything else. Each move decides against the selection the marquee started from and writes
     /// only what changed, every deselect before any select. On release <see cref="MarqueeRect"/> returns to no value and the
-    /// selection stays; a cancelled marquee writes back the selection it started from. <see cref="MarqueeRect"/> is always in this node's space.
+    /// selection stays; a cancelled marquee writes back the selection it started from.
     /// </para>
     /// <para>
     /// The selection holds one <see cref="SelectableBehavior.Kind"/>. A marquee keeps the outermost contained items of the selection's kind,
@@ -86,11 +68,13 @@ namespace VL.Fu.Behaviors
     /// then the end or cancel fires. A marquee isn't bracketed.
     /// </para>
     /// <para>
-    /// <see cref="SelectionBounds"/> is measured on every frame, after the patch applied its values, and after every change the
-    /// provider makes, so a change the patch makes through an item's channel shows up with the next frame. While the group moves,
-    /// the bounds are moved with the items in the same delivery, so the patch reads both together; with a rotation they are the box
-    /// of the turned bounds until the frame measures them. In <see cref="SelectionBoundsSpace.Node"/> a camera that moves the
-    /// content shows in the bounds one frame later; in <see cref="SelectionBoundsSpace.Content"/> it doesn't change them.
+    /// <see cref="SelectionBounds"/> and <see cref="MarqueeRect"/> are in this node's space, so their visuals are drawn on this node,
+    /// outside a canvas's content, and keep their size at any zoom. The bounds are measured on every frame, after the patch applied
+    /// its values, and after every change the provider makes, so a change the patch makes through an item's channel shows up with
+    /// the next frame. While the group moves, the bounds are moved with the items in the same delivery, so the patch reads both
+    /// together; with a rotation they are the box of the turned bounds until the frame measures them. When a
+    /// <see cref="CanvasProvider"/> on this node writes its view, the bounds are mapped through the new view in the same delivery,
+    /// so they move with the content; once the content shows the view, or after two frames, they are measured again.
     /// </para>
     /// </remarks>
     [ProcessNode(Name = "SelectionProvider (Behavior)", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
@@ -108,7 +92,6 @@ namespace VL.Fu.Behaviors
         private readonly GestureBracket _bracket = new();
         private SelectionMode _mode = SelectionMode.Multi;
         private bool _marqueeEnabled = true;
-        private SelectionBoundsSpace _boundsSpace = SelectionBoundsSpace.Node;
         private bool _enabled = true;
 
         private bool _granted = false;
@@ -131,15 +114,19 @@ namespace VL.Fu.Behaviors
 
         private GroupTransaction? _predicted = null;
         private RectangleF _boundsAtStart;
-        private SKMatrix _windowToBoundsAtStart = SKMatrix.Identity;
-        private SKMatrix _boundsToWindowAtStart = SKMatrix.Identity;
+        private SKMatrix _windowToNodeAtStart = SKMatrix.Identity;
+        private SKMatrix _nodeToWindowAtStart = SKMatrix.Identity;
+
+        private SKMatrix? _viewContentToNode = null;
+        private SKMatrix _contentAtView = SKMatrix.Identity;
+        private int _framesSinceView = 0;
 
         [Fragment]
         public SelectionProvider([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
             : base(nodeContext) { }
 
         /// <summary>
-        /// The bounds of the selected items in the space <see cref="BoundsSpace"/> names, or no value while nothing is selected.
+        /// The bounds of the selected items in this node's space, or no value while nothing is selected.
         /// </summary>
         public IChannel<Optional<RectangleF>>? SelectionBounds => _selectionBounds;
 
@@ -153,30 +140,6 @@ namespace VL.Fu.Behaviors
                 return;
 
             _selectionBounds = selectionBounds;
-        }
-
-        public SelectionBoundsSpace BoundsSpace => _boundsSpace;
-
-        /// <summary>
-        /// Sets the space <see cref="SelectionBounds"/> is reported in. In <see cref="SelectionBoundsSpace.Content"/>, the space of
-        /// this node's first child, a camera that moves the content doesn't change the bounds. They are written in the new space
-        /// with the next frame.
-        /// </summary>
-        [Fragment(Order = PinOrder.Behavior)]
-        public void SetBoundsSpace(SelectionBoundsSpace space = SelectionBoundsSpace.Node)
-        {
-            if (space == _boundsSpace)
-                return;
-
-            if (!Enum.IsDefined(space))
-            {
-                this.LogWarning($"BoundsSpace can't be {space}. It is ignored.");
-                return;
-            }
-
-            // Bounds predicted in the old space would be written into the new one.
-            _predicted = null;
-            _boundsSpace = space;
         }
 
         /// <summary>
@@ -289,19 +252,22 @@ namespace VL.Fu.Behaviors
         /// Turns the marquee on or off and sets its buttons, which apply from the next press. Turning it off cancels a marquee.
         /// </summary>
         [Fragment(Order = PinOrder.Behavior)]
-        public void SetMarquee(bool enabled = true, MouseButtons buttons = MouseButtons.Left)
+        public void SetMarquee(
+            bool marquee = true,
+            [Pin(Visibility = PinVisibility.Optional)] MouseButtons marqueeButtons = MouseButtons.Left
+        )
         {
-            if (enabled == _marqueeEnabled && buttons == _drag.Buttons)
+            if (marquee == _marqueeEnabled && marqueeButtons == _drag.Buttons)
                 return;
 
-            if (enabled && buttons == MouseButtons.None)
+            if (marquee && marqueeButtons == MouseButtons.None)
                 this.LogWarning("The marquee buttons are None, so no marquee can be drawn.");
 
-            if (!enabled)
+            if (!marquee)
                 CancelMarquee();
 
-            _marqueeEnabled = enabled;
-            _drag.SetButtons(buttons);
+            _marqueeEnabled = marquee;
+            _drag.SetButtons(marqueeButtons);
         }
 
         public bool Enabled => _enabled;
@@ -327,7 +293,7 @@ namespace VL.Fu.Behaviors
             _enabled = enabled;
         }
 
-        bool IFrameReceiver.WantsFrame => _enabled && _selectionBounds is not null;
+        bool IFrameReceiver.WantsFrame => _enabled && (_selectionBounds is not null || _viewContentToNode is not null);
 
         public bool Notify(INotification notification, CallerInfo caller)
         {
@@ -346,6 +312,7 @@ namespace VL.Fu.Behaviors
             switch (notification)
             {
                 case FrameNotification:
+                    AgeView();
                     RefreshBounds(notification);
                     return false;
                 case SelectionNotification selection:
@@ -386,7 +353,7 @@ namespace VL.Fu.Behaviors
             if (isDown && _drag.Current.Phase == DragPhase.Idle)
             {
                 // Whether the drag moves the selection or draws a marquee is decided at the press.
-                _groupDrag = IsInside(notification, in sample, bounds);
+                _groupDrag = IsInside(in sample, bounds);
                 if (!_groupDrag && !CanStartMarquee(in sample))
                     return false;
             }
@@ -555,6 +522,25 @@ namespace VL.Fu.Behaviors
         }
 
         /// <summary>
+        /// A <see cref="CanvasProvider"/> on <paramref name="node"/>, this provider's node, wrote a view that maps the content into
+        /// the node as <paramref name="contentToNode"/>. Until the content shows it, the bounds are mapped through it, and with
+        /// <paramref name="via"/>, the notification the node is receiving, they are written now.
+        /// </summary>
+        internal void OnViewWritten(INotification? via, IInteractive node, SKMatrix contentToNode)
+        {
+            if (!TryGetContent(node, out var content))
+                return;
+
+            _viewContentToNode = contentToNode;
+            _contentAtView = content.LocalTransformation;
+            _framesSinceView = 0;
+
+            // A group move writes its own prediction; the camera shows in it with the next frame.
+            if (via is not null && _enabled && _predicted is null)
+                RefreshBounds(via);
+        }
+
+        /// <summary>
         /// Whether this press is the one an item noted. Any press consumes the note, so one the provider never saw doesn't linger.
         /// </summary>
         private bool TakeItemPress(in PointerSample sample)
@@ -569,10 +555,8 @@ namespace VL.Fu.Behaviors
         private bool CanStartMarquee(in PointerSample sample) =>
             _marqueeEnabled && _mode == SelectionMode.Multi && sample.WindowToNode is not null;
 
-        private bool IsInside(INotification notification, in PointerSample sample, RectangleF? bounds) =>
-            bounds is { } b
-            && TryGetWindowToBounds(notification, out var windowToBounds)
-            && b.Contains(GestureMath.Map(in windowToBounds, sample.PositionInWindow));
+        private static bool IsInside(in PointerSample sample, RectangleF? bounds) =>
+            bounds is { } b && sample.TryGetPositionInNode(out var position) && b.Contains(position);
 
         /// <summary>
         /// How far the pointer moved since the press, as a translation in window pixels.
@@ -616,8 +600,9 @@ namespace VL.Fu.Behaviors
         }
 
         /// <summary>
-        /// Asks the items for their bounds in <see cref="BoundsSpace"/> and, with <paramref name="write"/>, writes them to
-        /// <see cref="SelectionBounds"/>. Returns them for the press to test.
+        /// Asks the items for their bounds in this node's space and, with <paramref name="write"/>, writes them to
+        /// <see cref="SelectionBounds"/>. Returns them for the press to test. While the content doesn't show the view a canvas
+        /// wrote yet, they are asked for in the content's space and mapped through that view.
         /// </summary>
         private RectangleF? RefreshBounds(INotification notification, bool write = true)
         {
@@ -625,12 +610,21 @@ namespace VL.Fu.Behaviors
                 return null;
 
             RectangleF? bounds = null;
-            if (TryGetWindowToBounds(notification, out var windowToBounds))
+            if (notification.Sender is FuNotificationSender { WindowToNodeMatrix: { } windowToNode, Node: var node })
             {
-                var modifiers = (notification as NotificationBase)?.ModifierKeys ?? Keys.None;
-                var query = new SelectionNotification(this, SelectionAction.CollectBounds, null, default, windowToBounds, modifiers);
-                notification.Query(query);
-                bounds = query.CollectedBounds;
+                if (TryGetViewMapping(node, out var contentToNode, out var nodeToContent))
+                {
+                    var inContent = CollectBounds(notification, nodeToContent.PreConcat(windowToNode));
+                    if (inContent is { } c)
+                    {
+                        var mapped = contentToNode.MapRect(SKRect.Create(c.X, c.Y, c.Width, c.Height));
+                        bounds = new RectangleF(mapped.Left, mapped.Top, mapped.Width, mapped.Height);
+                    }
+                }
+                else
+                {
+                    bounds = CollectBounds(notification, windowToNode);
+                }
             }
 
             if (write)
@@ -639,35 +633,63 @@ namespace VL.Fu.Behaviors
             return bounds;
         }
 
+        private RectangleF? CollectBounds(INotification via, SKMatrix windowToBounds)
+        {
+            var modifiers = (via as NotificationBase)?.ModifierKeys ?? Keys.None;
+            var query = new SelectionNotification(this, SelectionAction.CollectBounds, null, default, windowToBounds, modifiers);
+            via.Query(query);
+            return query.CollectedBounds;
+        }
+
         private void WriteBounds(RectangleF? bounds) =>
             _selectionBounds?.EnsureValue(bounds is { } b ? new Optional<RectangleF>(b) : default);
 
         /// <summary>
-        /// Maps window pixels into <see cref="BoundsSpace"/>, as seen by this node receiving <paramref name="notification"/>.
-        /// False while that space is scaled to zero, or there is no content for <see cref="SelectionBoundsSpace.Content"/>.
+        /// The view a canvas wrote, while the content of <paramref name="node"/> doesn't show it yet: its transformation is still
+        /// the one it had when the view was written. Once it changed, the patch applied the view, and the mapping is dropped.
         /// </summary>
-        private bool TryGetWindowToBounds(INotification notification, out SKMatrix windowToBounds)
+        private bool TryGetViewMapping(IInteractive node, out SKMatrix contentToNode, out SKMatrix nodeToContent)
         {
-            windowToBounds = SKMatrix.Identity;
-            if (notification.Sender is not FuNotificationSender { WindowToNodeMatrix: { } windowToNode, Node: var node })
+            contentToNode = SKMatrix.Identity;
+            nodeToContent = SKMatrix.Identity;
+            if (_viewContentToNode is not { } predicted)
                 return false;
 
-            if (_boundsSpace == SelectionBoundsSpace.Node)
+            if (
+                !TryGetContent(node, out var content)
+                || !content.LocalTransformation.Equals(_contentAtView)
+                || !content.LocalTransformation.TryInvert(out nodeToContent)
+            )
             {
-                windowToBounds = windowToNode;
+                _viewContentToNode = null;
+                return false;
+            }
+
+            contentToNode = predicted;
+            return true;
+        }
+
+        /// <summary>
+        /// Counts the frames since a canvas wrote its view. A patch that doesn't apply the view as it is never changes the content
+        /// to match it, so after two frames the bounds are measured again.
+        /// </summary>
+        private void AgeView()
+        {
+            if (_viewContentToNode is not null && ++_framesSinceView >= 2)
+                _viewContentToNode = null;
+        }
+
+        private static bool TryGetContent(IInteractive node, out IInteractionNode content)
+        {
+            var children = node.Children;
+            if (children.Count > 0 && children[0] is IInteractionNode first)
+            {
+                content = first;
                 return true;
             }
 
-            var children = node.Children;
-            if (
-                children.Count == 0
-                || children[0] is not IInteractionNode content
-                || !content.LocalTransformation.TryInvert(out var nodeToContent)
-            )
-                return false;
-
-            windowToBounds = nodeToContent.PreConcat(windowToNode);
-            return true;
+            content = null!;
+            return false;
         }
 
         /// <summary>
@@ -684,19 +706,19 @@ namespace VL.Fu.Behaviors
                     _predicted = null;
                     if (
                         _selectionBounds is not null
-                        && TryGetWindowToBounds(group, out var windowToBounds)
-                        && windowToBounds.TryInvert(out var boundsToWindow)
+                        && group.Sender is FuNotificationSender { WindowToNodeMatrix: { } windowToNode }
+                        && windowToNode.TryInvert(out var nodeToWindow)
                         && RefreshBounds(group) is { } bounds
                     )
                     {
                         _predicted = transaction;
                         _boundsAtStart = bounds;
-                        _windowToBoundsAtStart = windowToBounds;
-                        _boundsToWindowAtStart = boundsToWindow;
+                        _windowToNodeAtStart = windowToNode;
+                        _nodeToWindowAtStart = nodeToWindow;
                     }
                     return;
                 case GroupPhase.Apply when ReferenceEquals(_predicted, transaction):
-                    var delta = GestureMath.Conjugate(group.DeltaInWindow, in _windowToBoundsAtStart, in _boundsToWindowAtStart);
+                    var delta = GestureMath.Conjugate(group.DeltaInWindow, in _windowToNodeAtStart, in _nodeToWindowAtStart);
                     var moved = delta.MapRect(SKRect.Create(_boundsAtStart.X, _boundsAtStart.Y, _boundsAtStart.Width, _boundsAtStart.Height));
                     WriteBounds(new RectangleF(moved.Left, moved.Top, moved.Width, moved.Height));
                     return;

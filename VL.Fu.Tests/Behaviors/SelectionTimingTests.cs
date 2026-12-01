@@ -9,7 +9,7 @@ namespace VL.Fu.Tests.Behaviors
 {
     /// <summary>
     /// When <see cref="SelectionProvider"/> writes its bounds and selection (task 14): measured with the frame, moved with a
-    /// group in the same delivery, reported in the content's space, and a marquee that selects while it is drawn.
+    /// group in the same delivery, moved with a canvas's view before the patch applies it, and a marquee that selects while it is drawn.
     /// </summary>
     /// <remarks>
     /// Unless a test says otherwise, the provider is on Root, and Back (10–50) and Front (30–70) are its items, each with a
@@ -251,11 +251,11 @@ namespace VL.Fu.Tests.Behaviors
             Assert.IsTrue(predicted.Right >= measured.Right - Tolerance && predicted.Bottom >= measured.Bottom - Tolerance);
         }
 
-        // §4: the bounds space.
+        // §4: the camera.
 
         private sealed class Canvas : IDisposable
         {
-            public Canvas()
+            public Canvas(bool selectionFirst = false)
             {
                 CanvasProvider.SetView(View.Channel);
                 Provider.SetSelectionBounds(Bounds.Channel);
@@ -265,7 +265,10 @@ namespace VL.Fu.Tests.Behaviors
                 A = items[0];
                 B = items[1];
 
-                Scene.Attach(Scene.Root, CanvasProvider, Provider);
+                if (selectionFirst)
+                    Scene.Attach(Scene.Root, Provider, CanvasProvider);
+                else
+                    Scene.Attach(Scene.Root, CanvasProvider, Provider);
                 Scene.Attach(A, Item(ASelected), Mover(APosition));
                 Scene.Attach(B, Item(BSelected), Mover(BPosition));
             }
@@ -291,6 +294,14 @@ namespace VL.Fu.Tests.Behaviors
             {
                 CanvasProvider.Frame(center, 1f);
                 Scene.Frame();
+                ApplyView();
+            }
+
+            /// <summary>
+            /// Applies the view as the patch does on its next mainloop, then runs a frame.
+            /// </summary>
+            public void ApplyView()
+            {
                 Content.SetTransformation(View.Value);
                 Scene.Frame();
             }
@@ -304,41 +315,84 @@ namespace VL.Fu.Tests.Behaviors
         }
 
         [TestMethod]
-        public void NodeSpace_TheBoundsFollowTheCamera_WithTheNextFrame()
+        [DataRow(false, DisplayName = "Canvas first")]
+        [DataRow(true, DisplayName = "Selection first")]
+        public void Framing_MovesTheBounds_InTheFrameTheViewIsWritten(bool selectionFirst)
         {
-            using var c = new Canvas();
+            using var c = new Canvas(selectionFirst);
             c.Scene.Frame();
             Assert.AreEqual(new RectangleF(10, 10, 40, 40), c.Bounds.Value.Value);
 
             // The content's (20, 20) goes to the center, (50, 50): everything moves by (30, 30).
-            c.Look(new Vector2(20, 20));
+            c.CanvasProvider.Frame(new Vector2(20, 20), 1f);
+            c.Scene.Frame();
+            AssertClose(new RectangleF(40, 40, 40, 40), c.Bounds.Value.Value, "Before the patch applies the view.");
+            var written = c.Bounds.Values.Count;
+
+            c.ApplyView();
 
             AssertClose(new RectangleF(40, 40, 40, 40), c.Bounds.Value.Value);
+            Assert.AreEqual(written, c.Bounds.Values.Count, "The measured bounds agree with the mapped ones.");
         }
 
         [TestMethod]
-        public void ContentSpace_TheCameraLeavesTheBoundsAsTheyAre()
+        public void Wheel_MovesTheBounds_InTheSameDelivery()
         {
             using var c = new Canvas();
-            c.Provider.SetBoundsSpace(SelectionBoundsSpace.Content);
             c.Scene.Frame();
-            Assert.AreEqual(new RectangleF(10, 10, 40, 40), c.Bounds.Value.Value);
+
+            // 1.2 about the cursor: (10, 10)–(50, 50) becomes (2, 2)–(50, 50).
+            c.Scene.Wheel(50, 50, 1);
+            AssertClose(new RectangleF(2, 2, 48, 48), c.Bounds.Value.Value);
             var written = c.Bounds.Values.Count;
 
-            c.Look(new Vector2(20, 20));
+            c.ApplyView();
 
-            Assert.AreEqual(new RectangleF(10, 10, 40, 40), c.Bounds.Value.Value);
+            AssertClose(new RectangleF(2, 2, 48, 48), c.Bounds.Value.Value);
             Assert.AreEqual(written, c.Bounds.Values.Count);
         }
 
         [TestMethod]
-        public void ContentSpace_APressInsideTheBounds_MovesTheGroup()
+        public void Pan_MovesTheBounds_WithEachStep_AndBackOnCancel()
         {
             using var c = new Canvas();
-            c.Provider.SetBoundsSpace(SelectionBoundsSpace.Content);
+            c.Scene.Frame();
+
+            c.Scene.Down(90, 90, MouseButtons.Right);
+            c.Scene.Move(95, 95);
+            c.Scene.Move(100, 90);
+            AssertClose(new RectangleF(20, 10, 40, 40), c.Bounds.Value.Value);
+
+            c.Scene.Move(100, 100);
+            AssertClose(new RectangleF(20, 20, 40, 40), c.Bounds.Value.Value, "Several steps before the patch applies any.");
+
+            c.Scene.Escape();
+            AssertClose(new RectangleF(10, 10, 40, 40), c.Bounds.Value.Value);
+        }
+
+        [TestMethod]
+        public void APatchThatDoesNotApplyTheView_GetsMeasuredBounds_AfterTwoFrames()
+        {
+            using var c = new Canvas();
+            c.Scene.Frame();
+
+            c.CanvasProvider.Frame(new Vector2(20, 20), 1f);
+            c.Scene.Frame();
+            AssertClose(new RectangleF(40, 40, 40, 40), c.Bounds.Value.Value);
+
+            c.Scene.Frame();
+            c.Scene.Frame();
+
+            Assert.AreEqual(new RectangleF(10, 10, 40, 40), c.Bounds.Value.Value);
+        }
+
+        [TestMethod]
+        public void APressInsideTheBounds_AfterTheCameraMoved_MovesTheGroup()
+        {
+            using var c = new Canvas();
             c.Look(new Vector2(20, 20));
 
-            // The content's (30, 30), background inside the bounds, is at (60, 60) in the window, outside the bounds' numbers.
+            // (60, 60) is background inside the bounds (40, 40)–(80, 80), the content's (30, 30).
             c.Scene.Down(60, 60);
             c.Scene.Move(70, 70);
             c.Scene.Move(80, 80);
@@ -346,17 +400,7 @@ namespace VL.Fu.Tests.Behaviors
 
             Assert.AreEqual(0, c.Marquee.Values.Count);
             Assert.AreEqual(new Vector2(30, 30), c.APosition.Value);
-            Assert.AreEqual(new RectangleF(30, 30, 40, 40), c.Bounds.Value.Value, "Predicted in the content's space.");
-        }
-
-        [TestMethod]
-        public void SetBoundsSpace_IgnoresAnUnknownSpace()
-        {
-            var provider = new SelectionProvider(null!);
-
-            provider.SetBoundsSpace((SelectionBoundsSpace)7);
-
-            Assert.AreEqual(SelectionBoundsSpace.Node, provider.BoundsSpace);
+            AssertClose(new RectangleF(60, 60, 40, 40), c.Bounds.Value.Value);
         }
 
         // §5: live marquee.
@@ -500,9 +544,9 @@ namespace VL.Fu.Tests.Behaviors
         private static Optional<RectangleF> Some(float x, float y, float width, float height) =>
             new(new RectangleF(x, y, width, height));
 
-        private static void AssertClose(RectangleF expected, RectangleF actual)
+        private static void AssertClose(RectangleF expected, RectangleF actual, string? because = null)
         {
-            var message = $"{actual}, expected {expected}";
+            var message = $"{actual}, expected {expected}. {because}";
             Assert.AreEqual(expected.X, actual.X, Tolerance, message);
             Assert.AreEqual(expected.Y, actual.Y, Tolerance, message);
             Assert.AreEqual(expected.Width, actual.Width, Tolerance, message);

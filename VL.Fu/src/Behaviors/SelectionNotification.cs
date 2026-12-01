@@ -159,7 +159,7 @@ namespace VL.Fu.Behaviors
 
         /// <summary>
         /// The box of the node receiving this notification, from its top-left corner to its layout size, as axis-aligned bounds
-        /// in the space the provider asks for (S8): its node's, or its content's with <see cref="SelectionBoundsSpace.Content"/>.
+        /// in the space the provider asks for (S8): its node's, or its content's while a canvas's new view isn't shown yet.
         /// False while the node or that space is scaled to zero.
         /// </summary>
         public bool TryGetItemBounds(out RectangleF bounds)

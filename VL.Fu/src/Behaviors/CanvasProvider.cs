@@ -68,6 +68,7 @@ namespace VL.Fu.Behaviors
         private Vector2 _panPressInWindow = Vector2.Zero;
         private Vector2 _panLastInWindow = Vector2.Zero;
         private SKMatrix _pinchParentToNode = SKMatrix.Identity;
+        private IInteractive? _gestureNode = null;
         private FrameRequest? _frameRequest = null;
 
         [Fragment]
@@ -230,7 +231,7 @@ namespace VL.Fu.Behaviors
                 return false;
 
             if (sample.Kind == PointerSampleKind.Wheel)
-                return OnWheel(in sample);
+                return OnWheel(notification, in sample);
 
             // The mouse pans and touches pinch (D5): a touch is the left button, which belongs to selection and items.
             return sample.PointerId == PointerIds.Mouse
@@ -264,11 +265,11 @@ namespace VL.Fu.Behaviors
                     }
                     return false;
                 case PinchPhase.Moved when _pinchGranted:
-                    PublishPinch(in pinch);
+                    PublishPinch(notification, in pinch);
                     return true;
                 case PinchPhase.Ended when _pinchGranted:
                     _pinchGranted = false;
-                    PublishPinch(in pinch);
+                    PublishPinch(notification, in pinch);
                     // The other touch is still down, but this pinch is over: let it go back to the nodes it was pressed on.
                     notification.ReleasePointerCapture(this);
                     return true;
@@ -304,12 +305,12 @@ namespace VL.Fu.Behaviors
                     return false;
                 case DragPhase.Moved when _panGranted:
                     _panLastInWindow = sample.PositionInWindow;
-                    PublishPan();
+                    PublishPan(notification);
                     return true;
                 case DragPhase.Ended when _panGranted:
                     _panLastInWindow = sample.PositionInWindow;
                     _panGranted = false;
-                    PublishPan();
+                    PublishPan(notification);
                     return true;
                 default:
                     return false;
@@ -327,7 +328,7 @@ namespace VL.Fu.Behaviors
             }
 
             _panGranted = true;
-            PublishPan();
+            PublishPan(capture);
             return true;
         }
 
@@ -343,7 +344,7 @@ namespace VL.Fu.Behaviors
             }
 
             _pinchGranted = true;
-            PublishPinch(in current);
+            PublishPinch(capture, in current);
             return true;
         }
 
@@ -351,7 +352,7 @@ namespace VL.Fu.Behaviors
         /// A vertical notch zooms about the cursor. Processed even at a limit or during a pan or a pinch, so an outer canvas
         /// doesn't zoom instead.
         /// </summary>
-        private bool OnWheel(in PointerSample sample)
+        private bool OnWheel(INotification notification, in PointerSample sample)
         {
             var notches = sample.WheelDelta.Y;
             if (notches == 0f || _wheelStep == 1f)
@@ -371,27 +372,27 @@ namespace VL.Fu.Behaviors
                 .PreConcat(SKMatrix.CreateTranslation(-cursorInNode.X, -cursorInNode.Y));
 
             var zoomed = GestureMath.ComposeAboutPivot(in view, PivotOfContent(sample.Node), in delta);
-            _view?.EnsureValue(LimitPan(zoomed, view, FrameOf(sample.Node)));
+            WriteView(notification, sample.Node, LimitPan(zoomed, view, FrameOf(sample.Node)));
             return true;
         }
 
         /// <summary>
         /// Translates by the pointer's offset since the press, in the node's space. A translation needs no pivot compensation.
         /// </summary>
-        private void PublishPan()
+        private void PublishPan(INotification notification)
         {
             var offsetInNode =
                 GestureMath.Map(in _panWindowToNode, _panLastInWindow) - GestureMath.Map(in _panWindowToNode, _panPressInWindow);
 
             var panned = _viewAtStart * Matrix.Translation(offsetInNode.X, offsetInNode.Y, 0f);
-            _view?.EnsureValue(LimitPan(panned, _viewAtStart, _frameAtStart));
+            WriteView(notification, _gestureNode, LimitPan(panned, _viewAtStart, _frameAtStart));
         }
 
         /// <summary>
         /// Scales about the center at pairing and moves it to the current center, both in the node's space:
         /// <c>T(center) · S(k) · T(−centerAtPair)</c>. The rotation is ignored.
         /// </summary>
-        private void PublishPinch(in PinchGestureState pinch)
+        private void PublishPinch(INotification notification, in PinchGestureState pinch)
         {
             var centerInNode = GestureMath.Map(in _pinchParentToNode, pinch.CenterInParent);
             var atPairInNode = GestureMath.Map(in _pinchParentToNode, pinch.CenterInParent - pinch.TranslationInParent);
@@ -402,7 +403,7 @@ namespace VL.Fu.Behaviors
                 .PreConcat(SKMatrix.CreateTranslation(-atPairInNode.X, -atPairInNode.Y));
 
             var pinched = GestureMath.ComposeAboutPivot(in _viewAtStart, _pivotAtStart, in delta);
-            _view?.EnsureValue(LimitPan(pinched, _viewAtStart, _frameAtStart));
+            WriteView(notification, _gestureNode, LimitPan(pinched, _viewAtStart, _frameAtStart));
         }
 
         /// <summary>
@@ -419,7 +420,30 @@ namespace VL.Fu.Behaviors
 
             _frameRequest = null;
             CancelGesture();
-            _view?.EnsureValue(FramedView(in request, in frame));
+            WriteView(notification, node, FramedView(in request, in frame));
+        }
+
+        /// <summary>
+        /// Writes <paramref name="view"/> when it changes and hands the content's new mapping to a <see cref="SelectionProvider"/>
+        /// on <paramref name="node"/>, so its bounds move with the camera before the patch applies the view.
+        /// <paramref name="via"/> is the notification this node is receiving, or null from a setter.
+        /// </summary>
+        private void WriteView(INotification? via, IInteractive? node, Matrix view)
+        {
+            if (_view is not { } channel || channel.Value == view)
+                return;
+
+            channel.EnsureValue(view);
+            if (node is null || FrameOf(node) is not { } frame)
+                return;
+
+            var contentToNode = frame.ContentToNode(in view);
+            var behaviors = node.Behaviors;
+            for (var i = 0; i < behaviors.Count; i++)
+            {
+                if (behaviors[i] is SelectionProvider selection)
+                    selection.OnViewWritten(via, node, contentToNode);
+            }
         }
 
         /// <summary>
@@ -516,10 +540,7 @@ namespace VL.Fu.Behaviors
         /// </summary>
         private static (Vector2 Low, Vector2 High) ShiftRange(in Matrix view, in ContentFrame frame, RectangleF limit)
         {
-            var contentToNode = SKMatrix
-                .CreateTranslation(frame.PivotInNode.X, frame.PivotInNode.Y)
-                .PreConcat(view.ToSKMatrix())
-                .PreConcat(SKMatrix.CreateTranslation(-frame.PivotInContent.X, -frame.PivotInContent.Y));
+            var contentToNode = frame.ContentToNode(in view);
             var shown = contentToNode.MapRect(new SKRect(limit.Left, limit.Top, limit.Right, limit.Bottom));
             var visible = frame.Visible;
 
@@ -574,7 +595,7 @@ namespace VL.Fu.Behaviors
             if ((panTracks && _panGranted) || (pinchTracks && _pinchGranted))
             {
                 // The claim was taken away or ended, so there is nothing to let go.
-                Reset(owesRelease: false);
+                Reset(owesRelease: false, cancel);
                 return;
             }
 
@@ -605,7 +626,8 @@ namespace VL.Fu.Behaviors
         /// <summary>
         /// Returns to idle. A gesture that published writes the view it started from.
         /// </summary>
-        private void Reset(bool owesRelease)
+        /// <param name="via">The notification this node is receiving, or null from a setter.</param>
+        private void Reset(bool owesRelease, INotification? via = null)
         {
             if (_panGranted || _pinchGranted)
             {
@@ -616,7 +638,7 @@ namespace VL.Fu.Behaviors
                     _owedSecond = _pinchGranted ? pinch.SecondPointerId : null;
                 }
 
-                _view?.EnsureValue(_viewAtStart);
+                WriteView(via, _gestureNode, _viewAtStart);
             }
 
             _panGranted = false;
@@ -647,6 +669,7 @@ namespace VL.Fu.Behaviors
             if (capture.Sender is not FuNotificationSender { Node: var node })
                 return false;
 
+            _gestureNode = node;
             _viewAtStart = _view?.Value ?? Matrix.Identity;
             _pivotAtStart = PivotOfContent(node);
             _frameAtStart = FrameOf(node);
@@ -709,7 +732,14 @@ namespace VL.Fu.Behaviors
         /// The geometry <see cref="PanLimit"/> is checked in. The content maps into this node's space as
         /// <c>T(PivotInNode) · View · T(−PivotInContent)</c>.
         /// </summary>
-        private readonly record struct ContentFrame(Vector2 PivotInNode, Vector2 PivotInContent, RectangleF Visible);
+        private readonly record struct ContentFrame(Vector2 PivotInNode, Vector2 PivotInContent, RectangleF Visible)
+        {
+            public SKMatrix ContentToNode(in Matrix view) =>
+                SKMatrix
+                    .CreateTranslation(PivotInNode.X, PivotInNode.Y)
+                    .PreConcat(view.ToSKMatrix())
+                    .PreConcat(SKMatrix.CreateTranslation(-PivotInContent.X, -PivotInContent.Y));
+        }
 
         /// <summary>
         /// What a framing call asks for: an area of the content, in its own space, to centre in the visible area,
