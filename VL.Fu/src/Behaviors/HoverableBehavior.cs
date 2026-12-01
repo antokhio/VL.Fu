@@ -20,18 +20,18 @@ namespace VL.Fu.Behaviors
     /// It never reports a notification as processed.
     /// </remarks>
     [ProcessNode(
-        Name = "Hoverable",
+        Name = "Hoverable (Behavior)",
         HasStateOutput = true,
         FragmentSelection = FragmentSelection.Explicit
     )]
-    public sealed class Hoverable : NodeBase, IBehavior
+    public sealed class HoverableBehavior : NodeBase, IBehavior
     {
         private IChannel<bool>? _isHovered = null;
         private bool _enabled = true;
         private bool _hovered = false;
 
         [Fragment]
-        public Hoverable([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
+        public HoverableBehavior([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
             : base(nodeContext) { }
 
         /// <summary>

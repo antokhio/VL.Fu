@@ -11,7 +11,7 @@ namespace VL.Fu.Behaviors
     /// anyone, and every member that began gets its end.
     /// </summary>
     /// <remarks>
-    /// The behavior holding the pointer drives it: an item's <see cref="Movable"/> or <see cref="Transformable"/>, or the provider itself
+    /// The behavior holding the pointer drives it: an item's <see cref="MovableBehavior"/> or <see cref="TransformableBehavior"/>, or the provider itself
     /// for a drag inside its selection bounds. A provider runs one transaction at a time.
     /// </remarks>
     public sealed class GroupTransaction
@@ -64,7 +64,7 @@ namespace VL.Fu.Behaviors
         {
             transaction = null;
             if (
-                !Selectable.IsSelectedOn(node)
+                !SelectableBehavior.IsSelectedOn(node)
                 || !SelectionProvider.TryFind(node, out var provider, out var providerNode)
                 || !provider.Enabled
             )

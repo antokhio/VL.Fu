@@ -30,11 +30,11 @@ namespace VL.Fu.Behaviors
     /// </para>
     /// </remarks>
     [ProcessNode(
-        Name = "Pinchable",
+        Name = "Pinchable (Behavior)",
         HasStateOutput = true,
         FragmentSelection = FragmentSelection.Explicit
     )]
-    public sealed class Pinchable : NodeBase, IBehavior
+    public sealed class PinchableBehavior : NodeBase, IBehavior
     {
         private readonly PinchGestureRecognizer _pinch = new();
         private readonly int[] _pointers = new int[2];
@@ -50,7 +50,7 @@ namespace VL.Fu.Behaviors
         private int? _owedRelease = null;
 
         [Fragment]
-        public Pinchable([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
+        public PinchableBehavior([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
             : base(nodeContext) { }
 
         /// <summary>

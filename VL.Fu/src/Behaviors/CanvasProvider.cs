@@ -36,7 +36,7 @@ namespace VL.Fu.Behaviors
     /// <see cref="View"/> returns to its value at the start of the gesture.
     /// </para>
     /// </remarks>
-    [ProcessNode(Name = "CanvasProvider", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
+    [ProcessNode(Name = "CanvasProvider (Behavior)", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
     public sealed class CanvasProvider : NodeBase, IBehavior
     {
         private readonly DragGestureRecognizer _pan = new();

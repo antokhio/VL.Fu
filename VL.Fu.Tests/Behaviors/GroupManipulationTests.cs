@@ -13,7 +13,7 @@ namespace VL.Fu.Tests.Behaviors
     /// what each member writes in its own parent space, and how the group is cancelled.
     /// </summary>
     /// <remarks>
-    /// The provider is on Root, Back (10–50) and Front (30–70) are its items, each with a <see cref="Movable"/> by default.
+    /// The provider is on Root, Back (10–50) and Front (30–70) are its items, each with a <see cref="MovableBehavior"/> by default.
     /// Their positions start at their layout positions, (10, 10) and (30, 30). Child is an item too when asked for, inside Front.
     /// (15, 15) presses Back, (65, 65) presses Front, (60, 20) is background inside the bounds of Back and Front together,
     /// and (90, 90) is background outside of them.
@@ -43,12 +43,12 @@ namespace VL.Fu.Tests.Behaviors
 
             public BehaviorScene Scene { get; } = new();
             public SelectionProvider Provider { get; } = new(null!);
-            public Selectable BackItem { get; } = new(null!);
-            public Selectable FrontItem { get; } = new(null!);
-            public Selectable ChildItem { get; } = new(null!);
-            public Movable BackMove { get; } = new(null!);
-            public Movable FrontMove { get; } = new(null!);
-            public Movable ChildMove { get; } = new(null!);
+            public SelectableBehavior BackItem { get; } = new(null!);
+            public SelectableBehavior FrontItem { get; } = new(null!);
+            public SelectableBehavior ChildItem { get; } = new(null!);
+            public MovableBehavior BackMove { get; } = new(null!);
+            public MovableBehavior FrontMove { get; } = new(null!);
+            public MovableBehavior ChildMove { get; } = new(null!);
             public Recorder<bool> BackSelected { get; } = new(false);
             public Recorder<bool> FrontSelected { get; } = new(false);
             public Recorder<bool> ChildSelected { get; } = new(false);
@@ -217,8 +217,8 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var back = new Recorder<Matrix>(Matrix.Identity);
             using var front = new Recorder<Matrix>(Matrix.Identity);
-            var backTransformable = new TransformableNode(null!);
-            var frontTransformable = new TransformableNode(null!);
+            var backTransformable = new TransformableBehavior(null!);
+            var frontTransformable = new TransformableBehavior(null!);
             backTransformable.SetTransformation(back.Channel);
             frontTransformable.SetTransformation(front.Channel);
             using var g = new Group(backTransformable, frontTransformable, withChild: true);

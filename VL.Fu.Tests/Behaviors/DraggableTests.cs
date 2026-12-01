@@ -6,7 +6,7 @@ using VL.Fu.Core.Interaction;
 namespace VL.Fu.Tests.Behaviors
 {
     /// <summary>
-    /// <see cref="Draggable"/>: the drag's lifecycle, and how it ends when it is disabled, rewired, removed or taken over.
+    /// <see cref="DraggableBehavior"/>: the drag's lifecycle, and how it ends when it is disabled, rewired, removed or taken over.
     /// </summary>
     [TestClass]
     public sealed class DraggableTests
@@ -18,7 +18,7 @@ namespace VL.Fu.Tests.Behaviors
             public Recorder<Unit> OnDragStart { get; } = new(Unit.Default);
             public Recorder<Unit> OnDragEnd { get; } = new(Unit.Default);
 
-            public Draggable Connect(Draggable draggable)
+            public DraggableBehavior Connect(DraggableBehavior draggable)
             {
                 draggable.SetOffset(Offset.Channel);
                 draggable.SetIsDragging(IsDragging.Channel);
@@ -41,7 +41,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var outputs = new Outputs();
-            scene.Attach(scene.Child, outputs.Connect(new Draggable(null!)));
+            scene.Attach(scene.Child, outputs.Connect(new DraggableBehavior(null!)));
 
             scene.Down(35, 35);
             scene.Move(37, 35);
@@ -67,7 +67,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var outputs = new Outputs();
-            var draggable = outputs.Connect(new Draggable(null!));
+            var draggable = outputs.Connect(new DraggableBehavior(null!));
             scene.Attach(scene.Child, draggable);
             scene.Down(35, 35);
             scene.Move(45, 35);
@@ -89,7 +89,7 @@ namespace VL.Fu.Tests.Behaviors
             using var scene = new BehaviorScene();
             using var outputs = new Outputs();
             using var next = new Recorder<Vector2>(new Vector2(-1, -1));
-            var draggable = outputs.Connect(new Draggable(null!));
+            var draggable = outputs.Connect(new DraggableBehavior(null!));
             scene.Attach(scene.Child, draggable);
             scene.Down(35, 35);
             scene.Move(45, 35);
@@ -106,7 +106,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var outputs = new Outputs();
-            scene.Attach(scene.Child, outputs.Connect(new Draggable(null!)));
+            scene.Attach(scene.Child, outputs.Connect(new DraggableBehavior(null!)));
             scene.Down(35, 35);
             scene.Move(45, 35);
 
@@ -121,7 +121,7 @@ namespace VL.Fu.Tests.Behaviors
         [TestMethod]
         public void InvalidThreshold_IsIgnored()
         {
-            var draggable = new Draggable(null!);
+            var draggable = new DraggableBehavior(null!);
 
             draggable.SetThreshold(float.PositiveInfinity);
 

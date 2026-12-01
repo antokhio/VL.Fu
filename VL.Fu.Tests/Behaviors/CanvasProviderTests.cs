@@ -232,7 +232,7 @@ namespace VL.Fu.Tests.Behaviors
             using var scene = new BehaviorScene();
             using var view = new Recorder<Matrix>(Matrix.Identity);
             using var position = new Recorder<Vector2>(new Vector2(5, 5));
-            var movable = new Movable(null!);
+            var movable = new MovableBehavior(null!);
             movable.SetPosition(position.Channel);
             var canvas = Connect(new CanvasProvider(null!), view);
             scene.Attach(scene.Child, movable);

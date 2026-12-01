@@ -32,8 +32,8 @@ namespace VL.Fu.Behaviors
     /// Without a provider above it, a click toggles the item alone.
     /// </para>
     /// </remarks>
-    [ProcessNode(Name = "Selectable", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
-    public sealed class Selectable : NodeBase, IBehavior
+    [ProcessNode(Name = "Selectable (Behavior)", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
+    public sealed class SelectableBehavior : NodeBase, IBehavior
     {
         private readonly ClickGestureRecognizer _click = new();
 
@@ -45,7 +45,7 @@ namespace VL.Fu.Behaviors
         private bool _warnedNoProvider = false;
 
         [Fragment]
-        public Selectable([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
+        public SelectableBehavior([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
             : base(nodeContext) { }
 
         /// <summary>
@@ -131,7 +131,7 @@ namespace VL.Fu.Behaviors
         private bool Selected => _isSelected?.Value ?? false;
 
         /// <summary>
-        /// Whether an enabled <see cref="Selectable"/> on <paramref name="node"/> reports it selected.
+        /// Whether an enabled <see cref="SelectableBehavior"/> on <paramref name="node"/> reports it selected.
         /// A disabled one stays out of its provider, so it doesn't count.
         /// </summary>
         internal static bool IsSelectedOn(IInteractive node)
@@ -139,7 +139,7 @@ namespace VL.Fu.Behaviors
             var behaviors = node.Behaviors;
             for (var i = 0; i < behaviors.Count; i++)
             {
-                if (behaviors[i] is Selectable { _enabled: true, Selected: true })
+                if (behaviors[i] is SelectableBehavior { _enabled: true, Selected: true })
                     return true;
             }
 

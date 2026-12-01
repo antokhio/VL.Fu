@@ -24,7 +24,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var position = new Recorder<Vector2>(Vector2.Zero);
-            var movable = new Movable(null!);
+            var movable = new MovableBehavior(null!);
             movable.SetPosition(position.Channel);
             scene.Attach(scene.Child, movable);
             scene.Front.SetTransformation(RotatedAndMoved);
@@ -123,16 +123,16 @@ namespace VL.Fu.Tests.Behaviors
             AssertClose(expected, bounds.Value.Value);
         }
 
-        private static Selectable Item(Recorder<bool> selected)
+        private static SelectableBehavior Item(Recorder<bool> selected)
         {
-            var item = new Selectable(null!);
+            var item = new SelectableBehavior(null!);
             item.SetIsSelected(selected.Channel);
             return item;
         }
 
-        private static Movable Mover(Recorder<Vector2> position)
+        private static MovableBehavior Mover(Recorder<Vector2> position)
         {
-            var movable = new Movable(null!);
+            var movable = new MovableBehavior(null!);
             movable.SetPosition(position.Channel);
             return movable;
         }

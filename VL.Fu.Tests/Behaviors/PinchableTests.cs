@@ -6,7 +6,7 @@ using VL.Lib.IO.Notifications;
 namespace VL.Fu.Tests.Behaviors
 {
     /// <summary>
-    /// <see cref="Pinchable"/>: a two-touch pinch, and an ancestor's pinch taking the pointer from a child's drag.
+    /// <see cref="PinchableBehavior"/>: a two-touch pinch, and an ancestor's pinch taking the pointer from a child's drag.
     /// </summary>
     [TestClass]
     public sealed class PinchableTests
@@ -16,7 +16,7 @@ namespace VL.Fu.Tests.Behaviors
             public Recorder<float> Scale { get; } = new(1f);
             public Recorder<bool> IsPinching { get; } = new(false);
 
-            public Pinchable Connect(Pinchable pinchable)
+            public PinchableBehavior Connect(PinchableBehavior pinchable)
             {
                 pinchable.SetScale(Scale.Channel);
                 pinchable.SetIsPinching(IsPinching.Channel);
@@ -35,7 +35,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var outputs = new Outputs();
-            scene.Attach(scene.Front, outputs.Connect(new Pinchable(null!)));
+            scene.Attach(scene.Front, outputs.Connect(new PinchableBehavior(null!)));
 
             scene.TouchDown(7, 40, 40);
             scene.TouchDown(8, 60, 60);
@@ -59,12 +59,12 @@ namespace VL.Fu.Tests.Behaviors
             using var offset = new Recorder<Vector2>(Vector2.Zero);
             using var isDragging = new Recorder<bool>(false);
             using var onDragEnd = new Recorder<System.Reactive.Unit>(System.Reactive.Unit.Default);
-            var draggable = new Draggable(null!);
+            var draggable = new DraggableBehavior(null!);
             draggable.SetOffset(offset.Channel);
             draggable.SetIsDragging(isDragging.Channel);
             draggable.SetOnDragEnd(onDragEnd.Channel);
             scene.Attach(scene.Child, draggable);
-            scene.Attach(scene.Front, outputs.Connect(new Pinchable(null!)));
+            scene.Attach(scene.Front, outputs.Connect(new PinchableBehavior(null!)));
 
             scene.TouchDown(7, 35, 35);
             scene.TouchMove(7, 45, 35);
@@ -91,7 +91,7 @@ namespace VL.Fu.Tests.Behaviors
                 return false;
             });
             scene.Attach(scene.Child, claimer);
-            scene.Attach(scene.Front, outputs.Connect(new Pinchable(null!)));
+            scene.Attach(scene.Front, outputs.Connect(new PinchableBehavior(null!)));
 
             scene.TouchDown(7, 35, 35);
             scene.TouchUp(7, 35, 35);

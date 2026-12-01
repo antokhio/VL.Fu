@@ -363,7 +363,7 @@ namespace VL.Fu.Tests.Behaviors
         }
 
         /// <summary>
-        /// The provider on Root, Back and Front its items with a <see cref="Movable"/> each, starting at their layout positions.
+        /// The provider on Root, Back and Front its items with a <see cref="MovableBehavior"/> each, starting at their layout positions.
         /// The log has the provider's bracket, the positions and the items' own brackets; selection isn't logged.
         /// </summary>
         private sealed class Group : IDisposable
@@ -381,8 +381,8 @@ namespace VL.Fu.Tests.Behaviors
             public BehaviorScene Scene { get; } = new();
             public ChannelLog Log { get; } = new();
             public SelectionProvider Provider { get; } = new(null!);
-            public Selectable BackItem { get; } = new(null!);
-            public Selectable FrontItem { get; } = new(null!);
+            public SelectableBehavior BackItem { get; } = new(null!);
+            public SelectableBehavior FrontItem { get; } = new(null!);
             public Recorder<bool> BackSelected { get; } = new(false);
             public Recorder<bool> FrontSelected { get; } = new(false);
 
@@ -401,9 +401,9 @@ namespace VL.Fu.Tests.Behaviors
             }
         }
 
-        private static Draggable Draggable(ChannelLog log)
+        private static DraggableBehavior Draggable(ChannelLog log)
         {
-            var draggable = new Draggable(null!);
+            var draggable = new DraggableBehavior(null!);
             draggable.SetOffset(log.Watch("Offset", Vector2.Zero, ChannelLog.Format));
             draggable.SetIsDragging(log.Watch("IsDragging", false));
             draggable.SetOnDragStart(log.Bang("OnDragStart"));
@@ -412,9 +412,9 @@ namespace VL.Fu.Tests.Behaviors
             return draggable;
         }
 
-        private static Movable Movable(ChannelLog log, string name, Vector2? start = null)
+        private static MovableBehavior Movable(ChannelLog log, string name, Vector2? start = null)
         {
-            var movable = new Movable(null!);
+            var movable = new MovableBehavior(null!);
             movable.SetPosition(log.Watch(name, start ?? new Vector2(10, 10), ChannelLog.Format));
             movable.SetIsMoving(log.Watch("IsMoving", false));
             movable.SetOnMoveStart(log.Bang("OnMoveStart"));
@@ -423,9 +423,9 @@ namespace VL.Fu.Tests.Behaviors
             return movable;
         }
 
-        private static TransformableNode Transformable(ChannelLog log, Func<Matrix, string> format)
+        private static TransformableBehavior Transformable(ChannelLog log, Func<Matrix, string> format)
         {
-            var transformable = new TransformableNode(null!);
+            var transformable = new TransformableBehavior(null!);
             transformable.SetTransformation(log.Watch("Transformation", Matrix.Identity, format));
             transformable.SetIsTransforming(log.Watch("IsTransforming", false));
             transformable.SetOnTransformStart(log.Bang("OnTransformStart"));

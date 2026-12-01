@@ -5,7 +5,7 @@ using VL.Lib.IO;
 namespace VL.Fu.Tests.Behaviors
 {
     /// <summary>
-    /// <see cref="Clickable"/>: clicks, the pressed state, and what happens to both when another gesture takes the pointer (O2).
+    /// <see cref="ClickableBehavior"/>: clicks, the pressed state, and what happens to both when another gesture takes the pointer (O2).
     /// </summary>
     [TestClass]
     public sealed class ClickableTests
@@ -15,7 +15,7 @@ namespace VL.Fu.Tests.Behaviors
             public Recorder<Unit> OnClick { get; } = new(Unit.Default);
             public Recorder<bool> IsPressed { get; } = new(false);
 
-            public Clickable Connect(Clickable clickable)
+            public ClickableBehavior Connect(ClickableBehavior clickable)
             {
                 clickable.SetOnClick(OnClick.Channel);
                 clickable.SetIsPressed(IsPressed.Channel);
@@ -34,7 +34,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var outputs = new Outputs();
-            scene.Attach(scene.Child, outputs.Connect(new Clickable(null!)));
+            scene.Attach(scene.Child, outputs.Connect(new ClickableBehavior(null!)));
 
             scene.Down(35, 35);
             CollectionAssert.AreEqual(new[] { true }, outputs.IsPressed.Values);
@@ -50,7 +50,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var outputs = new Outputs();
-            scene.Attach(scene.Child, outputs.Connect(new Clickable(null!)));
+            scene.Attach(scene.Child, outputs.Connect(new ClickableBehavior(null!)));
 
             scene.Down(35, 35);
             scene.Move(55, 35);
@@ -66,7 +66,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var outputs = new Outputs();
-            scene.Attach(scene.Child, outputs.Connect(new Clickable(null!)));
+            scene.Attach(scene.Child, outputs.Connect(new ClickableBehavior(null!)));
 
             scene.Down(35, 35, MouseButtons.Right);
             scene.Up(35, 35, MouseButtons.Right);
@@ -80,7 +80,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var outputs = new Outputs();
-            var clickable = outputs.Connect(new Clickable(null!));
+            var clickable = outputs.Connect(new ClickableBehavior(null!));
             scene.Attach(scene.Child, clickable);
             scene.Down(35, 35);
 
@@ -95,7 +95,7 @@ namespace VL.Fu.Tests.Behaviors
         [TestMethod]
         public void InvalidThreshold_IsIgnored()
         {
-            var clickable = new Clickable(null!);
+            var clickable = new ClickableBehavior(null!);
 
             clickable.SetThreshold(float.NaN);
             clickable.SetThreshold(-1f);
@@ -109,8 +109,8 @@ namespace VL.Fu.Tests.Behaviors
             using var scene = new BehaviorScene();
             using var inner = new Outputs();
             using var outer = new Outputs();
-            scene.Attach(scene.Child, inner.Connect(new Clickable(null!)));
-            scene.Attach(scene.Front, outer.Connect(new Clickable(null!)));
+            scene.Attach(scene.Child, inner.Connect(new ClickableBehavior(null!)));
+            scene.Attach(scene.Front, outer.Connect(new ClickableBehavior(null!)));
 
             scene.Down(35, 35);
             scene.Up(35, 35);
@@ -125,9 +125,9 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var outputs = new Outputs();
-            var clickable = outputs.Connect(new Clickable(null!));
+            var clickable = outputs.Connect(new ClickableBehavior(null!));
             clickable.SetThreshold(50f);
-            scene.Attach(scene.Child, clickable, new Draggable(null!));
+            scene.Attach(scene.Child, clickable, new DraggableBehavior(null!));
 
             scene.Down(35, 35);
             scene.Move(45, 35);
@@ -144,10 +144,10 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var outputs = new Outputs();
-            var clickable = outputs.Connect(new Clickable(null!));
+            var clickable = outputs.Connect(new ClickableBehavior(null!));
             clickable.SetThreshold(50f);
             scene.Attach(scene.Child, clickable);
-            scene.Attach(scene.Front, new Draggable(null!));
+            scene.Attach(scene.Front, new DraggableBehavior(null!));
 
             scene.Down(35, 35);
             scene.Move(45, 35);

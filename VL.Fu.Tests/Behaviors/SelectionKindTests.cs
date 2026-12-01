@@ -7,7 +7,7 @@ namespace VL.Fu.Tests.Behaviors
 {
     /// <summary>
     /// Selection kinds (task 10c) in a scene: the provider on Root, Back, Front and Child its items, with Child inside Front.
-    /// Back and Front have a <see cref="Movable"/> too.
+    /// Back and Front have a <see cref="MovableBehavior"/> too.
     /// </summary>
     /// <remarks>
     /// A marquee from (75, 75) to (25, 25) covers Front and Child but not Back; one from (5, 5) to (52, 52) covers Back and Child
@@ -118,11 +118,11 @@ namespace VL.Fu.Tests.Behaviors
             public BehaviorScene Scene { get; } = new();
             public ChannelLog Log { get; } = new();
             public SelectionProvider Provider { get; } = new(null!);
-            public Selectable BackItem { get; } = new(null!);
-            public Selectable FrontItem { get; } = new(null!);
-            public Selectable ChildItem { get; } = new(null!);
-            public Movable BackMove { get; } = new(null!);
-            public Movable FrontMove { get; } = new(null!);
+            public SelectableBehavior BackItem { get; } = new(null!);
+            public SelectableBehavior FrontItem { get; } = new(null!);
+            public SelectableBehavior ChildItem { get; } = new(null!);
+            public MovableBehavior BackMove { get; } = new(null!);
+            public MovableBehavior FrontMove { get; } = new(null!);
             public Recorder<Vector2> BackPosition { get; } = new(new Vector2(10, 10));
             public Recorder<Vector2> FrontPosition { get; } = new(new Vector2(30, 30));
             public IChannel<bool> Back { get; }

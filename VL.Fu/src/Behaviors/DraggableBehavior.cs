@@ -32,8 +32,8 @@ namespace VL.Fu.Behaviors
     /// <see cref="IsDragging"/> turns false and <see cref="OnDragCancel"/> fires; <see cref="OnDragEnd"/> doesn't.
     /// </para>
     /// </remarks>
-    [ProcessNode(Name = "Draggable", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
-    public sealed class Draggable : NodeBase, IBehavior
+    [ProcessNode(Name = "Draggable (Behavior)", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
+    public sealed class DraggableBehavior : NodeBase, IBehavior
     {
         private readonly DragGestureRecognizer _drag = new();
 
@@ -50,7 +50,7 @@ namespace VL.Fu.Behaviors
         private int? _owedRelease = null;
 
         [Fragment]
-        public Draggable([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
+        public DraggableBehavior([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
             : base(nodeContext) { }
 
         /// <summary>

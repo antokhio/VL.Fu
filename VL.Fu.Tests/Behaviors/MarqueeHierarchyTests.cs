@@ -136,9 +136,9 @@ namespace VL.Fu.Tests.Behaviors
             public BehaviorScene Scene { get; } = new();
             public ChannelLog Log { get; } = new();
             public SelectionProvider Provider { get; } = new(null!);
-            public Selectable BackItem { get; } = new(null!);
-            public Selectable FrontItem { get; } = new(null!);
-            public Selectable ChildItem { get; } = new(null!);
+            public SelectableBehavior BackItem { get; } = new(null!);
+            public SelectableBehavior FrontItem { get; } = new(null!);
+            public SelectableBehavior ChildItem { get; } = new(null!);
             public IChannel<bool> Back { get; }
             public IChannel<bool> Front { get; }
             public IChannel<bool> Child { get; }

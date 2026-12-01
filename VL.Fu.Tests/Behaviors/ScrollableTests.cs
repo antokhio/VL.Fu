@@ -7,7 +7,7 @@ using VL.Lib.IO;
 namespace VL.Fu.Tests.Behaviors
 {
     /// <summary>
-    /// <see cref="Scrollable"/> on Front (at (30, 30), 40 × 40) with Child as the content, made 40 × 200 to scroll vertically
+    /// <see cref="ScrollableBehavior"/> on Front (at (30, 30), 40 × 40) with Child as the content, made 40 × 200 to scroll vertically
     /// or 200 × 40 to scroll horizontally, so the range is 160 along that axis and 0 along the other.
     /// </summary>
     /// <remarks>
@@ -48,10 +48,10 @@ namespace VL.Fu.Tests.Behaviors
             using var scene = new BehaviorScene();
             using var outer = new Recorder<Vector2>(Vector2.Zero);
             using var inner = new Recorder<Vector2>(Vector2.Zero);
-            scene.Attach(scene.Root, Connect(new Scrollable(null!), outer));
+            scene.Attach(scene.Root, Connect(new ScrollableBehavior(null!), outer));
             scene.Resize(scene.Back, 40, 300);
             scene.Resize(scene.Child, 40, 200);
-            scene.Attach(scene.Front, Connect(new Scrollable(null!), inner));
+            scene.Attach(scene.Front, Connect(new ScrollableBehavior(null!), inner));
 
             scene.Wheel(50, 50, -10);
             Assert.AreEqual(new Vector2(0, 160), inner.Value);
@@ -91,7 +91,7 @@ namespace VL.Fu.Tests.Behaviors
         [DataRow(float.PositiveInfinity)]
         public void InvalidWheelStep_IsIgnored(float step)
         {
-            var scrollable = new Scrollable(null!);
+            var scrollable = new ScrollableBehavior(null!);
             scrollable.SetWheelStep(10);
 
             scrollable.SetWheelStep(step);
@@ -105,7 +105,7 @@ namespace VL.Fu.Tests.Behaviors
             using var scene = new BehaviorScene();
             using var offset = new Recorder<Vector2>(new Vector2(0, 300));
             scene.Resize(scene.Child, 40, 200);
-            scene.Attach(scene.Front, Connect(new Scrollable(null!), offset));
+            scene.Attach(scene.Front, Connect(new ScrollableBehavior(null!), offset));
 
             Assert.IsFalse(scene.Wheel(50, 50, -1));
             Assert.AreEqual(new Vector2(0, 300), offset.Value);
@@ -121,7 +121,7 @@ namespace VL.Fu.Tests.Behaviors
             using var offset = new Recorder<Vector2>(Vector2.Zero);
             scene.Resize(scene.Child, 40, 200);
             scene.Clip(scene.Front, 5);
-            scene.Attach(scene.Front, Connect(new Scrollable(null!), offset));
+            scene.Attach(scene.Front, Connect(new ScrollableBehavior(null!), offset));
 
             scene.Wheel(50, 50, -10);
 
@@ -218,8 +218,8 @@ namespace VL.Fu.Tests.Behaviors
             using var inner = new Recorder<Vector2>(Vector2.Zero);
             scene.Resize(scene.Child, 40, 200);
             var item = scene.AddChild(scene.Child, 0, 0, 200, 10);
-            scene.Attach(scene.Front, Connect(new Scrollable(null!), outer));
-            var innerScrollable = Connect(new Scrollable(null!), inner);
+            scene.Attach(scene.Front, Connect(new ScrollableBehavior(null!), outer));
+            var innerScrollable = Connect(new ScrollableBehavior(null!), inner);
             scene.Attach(scene.Child, innerScrollable);
 
             // Vertically only the outer view scrolls.
@@ -243,7 +243,7 @@ namespace VL.Fu.Tests.Behaviors
             using var offset = new Recorder<Vector2>(Vector2.Zero);
             using var scene = Tall(offset, out _);
             using var onClick = new Recorder<Unit>(Unit.Default);
-            var clickable = new Clickable(null!);
+            var clickable = new ClickableBehavior(null!);
             clickable.SetOnClick(onClick.Channel);
             scene.Attach(scene.Child, clickable);
 
@@ -261,7 +261,7 @@ namespace VL.Fu.Tests.Behaviors
             using var offset = new Recorder<Vector2>(Vector2.Zero);
             using var scene = Tall(offset, out _);
             using var dragged = new Recorder<Vector2>(Vector2.Zero);
-            var draggable = new Draggable(null!);
+            var draggable = new DraggableBehavior(null!);
             draggable.SetOffset(dragged.Channel);
             scene.Attach(scene.Child, draggable);
 
@@ -336,22 +336,22 @@ namespace VL.Fu.Tests.Behaviors
             Assert.AreEqual(0, next.Values.Count);
         }
 
-        private static BehaviorScene Tall(Recorder<Vector2> offset, out Scrollable scrollable) => Scene(40, 200, offset, out scrollable);
+        private static BehaviorScene Tall(Recorder<Vector2> offset, out ScrollableBehavior scrollable) => Scene(40, 200, offset, out scrollable);
 
-        private static BehaviorScene Wide(Recorder<Vector2> offset, out Scrollable scrollable) => Scene(200, 40, offset, out scrollable);
+        private static BehaviorScene Wide(Recorder<Vector2> offset, out ScrollableBehavior scrollable) => Scene(200, 40, offset, out scrollable);
 
         /// <summary>
         /// A scene whose Front scrolls Child, resized to <paramref name="width"/> × <paramref name="height"/>, into <paramref name="offset"/>.
         /// </summary>
-        private static BehaviorScene Scene(float width, float height, Recorder<Vector2> offset, out Scrollable scrollable)
+        private static BehaviorScene Scene(float width, float height, Recorder<Vector2> offset, out ScrollableBehavior scrollable)
         {
             var scene = new BehaviorScene();
             scene.Resize(scene.Child, width, height);
-            scrollable = Connect(new Scrollable(null!), offset);
+            scrollable = Connect(new ScrollableBehavior(null!), offset);
             scene.Attach(scene.Front, scrollable);
             return scene;
         }
-        private static Scrollable Connect(Scrollable scrollable, Recorder<Vector2> offset)
+        private static ScrollableBehavior Connect(ScrollableBehavior scrollable, Recorder<Vector2> offset)
         {
             scrollable.SetOffset(offset.Channel);
             return scrollable;

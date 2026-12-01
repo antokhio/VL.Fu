@@ -5,7 +5,7 @@ using VL.Fu.Core.Interaction;
 namespace VL.Fu.Tests.Behaviors
 {
     /// <summary>
-    /// <see cref="Movable"/> on its own: the position follows the pointer from the press, in the parent's units,
+    /// <see cref="MovableBehavior"/> on its own: the position follows the pointer from the press, in the parent's units,
     /// and returns to the press when the drag is cancelled.
     /// </summary>
     [TestClass]
@@ -16,7 +16,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var position = new Recorder<Vector2>(new Vector2(5, 5));
-            var movable = new Movable(null!);
+            var movable = new MovableBehavior(null!);
             movable.SetPosition(position.Channel);
             scene.Attach(scene.Child, movable);
 
@@ -36,7 +36,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var position = new Recorder<Vector2>(Vector2.Zero);
-            var movable = new Movable(null!);
+            var movable = new MovableBehavior(null!);
             movable.SetPosition(position.Channel);
             scene.Attach(scene.Child, movable);
 
@@ -52,7 +52,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var position = new Recorder<Vector2>(new Vector2(5, 5));
-            var movable = new Movable(null!);
+            var movable = new MovableBehavior(null!);
             movable.SetPosition(position.Channel);
             scene.Attach(scene.Child, movable);
             scene.Down(35, 35);
@@ -71,7 +71,7 @@ namespace VL.Fu.Tests.Behaviors
             using var scene = new BehaviorScene();
             using var position = new Recorder<Vector2>(new Vector2(5, 5));
             using var next = new Recorder<Vector2>(new Vector2(-1, -1));
-            var movable = new Movable(null!);
+            var movable = new MovableBehavior(null!);
             movable.SetPosition(position.Channel);
             scene.Attach(scene.Child, movable);
             scene.Down(35, 35);
@@ -91,7 +91,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var position = new Recorder<Vector2>(Vector2.Zero);
-            var movable = new Movable(null!);
+            var movable = new MovableBehavior(null!);
             movable.SetPosition(position.Channel);
             scene.Attach(scene.Child, movable);
 

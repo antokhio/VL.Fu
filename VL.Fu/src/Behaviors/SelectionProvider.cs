@@ -33,7 +33,7 @@ namespace VL.Fu.Behaviors
     }
 
     /// <summary>
-    /// Makes the node it is attached to a selection scope: the <see cref="Selectable"/> items below it select together,
+    /// Makes the node it is attached to a selection scope: the <see cref="SelectableBehavior"/> items below it select together,
     /// and its own background clears the selection on a click and draws a marquee on a drag.
     /// </summary>
     /// <remarks>
@@ -50,14 +50,14 @@ namespace VL.Fu.Behaviors
     /// flips them, and neither deselects anything else. <see cref="MarqueeRect"/> returns to no value. A cancelled marquee selects nothing.
     /// </para>
     /// <para>
-    /// The selection holds one <see cref="Selectable.Kind"/>. A marquee keeps the outermost contained items of the selection's kind,
+    /// The selection holds one <see cref="SelectableBehavior.Kind"/>. A marquee keeps the outermost contained items of the selection's kind,
     /// where items of other kinds hide nothing. If none is contained, a plain marquee keeps the outermost contained items of the kind
     /// of the shallowest of them, front-most among equals; Shift and Ctrl keep none. Without kinds, every outermost item counts.
     /// </para>
     /// <para>
     /// A drag on the background that starts inside <see cref="SelectionBounds"/> moves the selected items together instead, with the same
-    /// buttons, in both modes and whether the marquee is on or not. The items follow through their <see cref="Movable"/> or
-    /// <see cref="Transformable"/>, see <see cref="GroupTransaction"/>. Dragging a selected item moves the group the same way.
+    /// buttons, in both modes and whether the marquee is on or not. The items follow through their <see cref="MovableBehavior"/> or
+    /// <see cref="TransformableBehavior"/>, see <see cref="GroupTransaction"/>. Dragging a selected item moves the group the same way.
     /// </para>
     /// <para>
     /// Every group move, whoever drives it, is bracketed once here by <see cref="IsManipulating"/>, <see cref="OnManipulationStart"/>,
@@ -70,7 +70,7 @@ namespace VL.Fu.Behaviors
     /// A change the patch makes through an item's channel shows up with the next pointer input.
     /// </para>
     /// </remarks>
-    [ProcessNode(Name = "SelectionProvider", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
+    [ProcessNode(Name = "SelectionProvider (Behavior)", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
     public sealed class SelectionProvider : NodeBase, IBehavior
     {
         private readonly ClickGestureRecognizer _click = new();

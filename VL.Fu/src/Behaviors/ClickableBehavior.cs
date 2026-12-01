@@ -24,11 +24,11 @@ namespace VL.Fu.Behaviors
     /// A click never claims the pointer.
     /// </remarks>
     [ProcessNode(
-        Name = "Clickable",
+        Name = "Clickable (Behavior)",
         HasStateOutput = true,
         FragmentSelection = FragmentSelection.Explicit
     )]
-    public sealed class Clickable : NodeBase, IBehavior
+    public sealed class ClickableBehavior : NodeBase, IBehavior
     {
         private readonly ClickGestureRecognizer _click = new();
 
@@ -43,7 +43,7 @@ namespace VL.Fu.Behaviors
         private IInteractive? _node = null;
 
         [Fragment]
-        public Clickable([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
+        public ClickableBehavior([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
             : base(nodeContext) { }
 
         /// <summary>

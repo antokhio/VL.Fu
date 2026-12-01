@@ -3,7 +3,7 @@ using VL.Fu.Behaviors;
 namespace VL.Fu.Tests.Behaviors
 {
     /// <summary>
-    /// <see cref="Hoverable"/> follows the pointer's hover path into its channel.
+    /// <see cref="HoverableBehavior"/> follows the pointer's hover path into its channel.
     /// </summary>
     [TestClass]
     public sealed class HoverableTests
@@ -13,7 +13,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var isHovered = new Recorder<bool>(false);
-            var hoverable = new Hoverable(null!);
+            var hoverable = new HoverableBehavior(null!);
             hoverable.SetIsHovered(isHovered.Channel);
             scene.Attach(scene.Child, hoverable);
 
@@ -29,7 +29,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var isHovered = new Recorder<bool>(false);
-            var hoverable = new Hoverable(null!);
+            var hoverable = new HoverableBehavior(null!);
             hoverable.SetIsHovered(isHovered.Channel);
             scene.Attach(scene.Child, hoverable);
             scene.Move(35, 35);
@@ -48,7 +48,7 @@ namespace VL.Fu.Tests.Behaviors
             using var scene = new BehaviorScene();
             using var first = new Recorder<bool>(false);
             using var second = new Recorder<bool>(false);
-            var hoverable = new Hoverable(null!);
+            var hoverable = new HoverableBehavior(null!);
             hoverable.SetIsHovered(first.Channel);
             scene.Attach(scene.Child, hoverable);
             scene.Move(35, 35);

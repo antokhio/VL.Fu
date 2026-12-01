@@ -5,7 +5,7 @@ using VL.Fu.Core.Interaction;
 namespace VL.Fu.Tests.Behaviors
 {
     /// <summary>
-    /// <see cref="Transformable"/> on Front (at (30, 30), 40 × 40, under the untransformed root, so its parent space is the window):
+    /// <see cref="TransformableBehavior"/> on Front (at (30, 30), 40 × 40, under the untransformed root, so its parent space is the window):
     /// a drag translates, a pinch scales and turns about the touches, and the transform origin doesn't move what is under them.
     /// </summary>
     /// <remarks>
@@ -23,7 +23,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var transformation = new Recorder<Matrix>(Matrix.Identity);
-            scene.Attach(scene.Front, Connect(new TransformableNode(null!), transformation));
+            scene.Attach(scene.Front, Connect(new TransformableBehavior(null!), transformation));
 
             scene.Down(60, 60);
             scene.Move(70, 65);
@@ -38,7 +38,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var transformation = new Recorder<Matrix>(Matrix.Identity);
-            var transformable = Connect(new TransformableNode(null!), transformation);
+            var transformable = Connect(new TransformableBehavior(null!), transformation);
             transformable.SetAllow(translate: false);
             scene.Attach(scene.Front, transformable);
 
@@ -58,7 +58,7 @@ namespace VL.Fu.Tests.Behaviors
             using var transformation = new Recorder<Matrix>(Matrix.Identity);
             var origin = new Vector2(originX, originY);
             scene.Front.SetTransformOrigin(origin);
-            scene.Attach(scene.Front, Connect(new TransformableNode(null!), transformation));
+            scene.Attach(scene.Front, Connect(new TransformableBehavior(null!), transformation));
 
             scene.TouchDown(7, 45, 45);
             scene.TouchDown(8, 65, 65);
@@ -80,7 +80,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var transformation = new Recorder<Matrix>(Matrix.Identity);
-            var transformable = Connect(new TransformableNode(null!), transformation);
+            var transformable = Connect(new TransformableBehavior(null!), transformation);
             transformable.SetAllow(rotate: rotate);
             scene.Attach(scene.Front, transformable);
 
@@ -99,7 +99,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var transformation = new Recorder<Matrix>(Matrix.Identity);
-            var transformable = Connect(new TransformableNode(null!), transformation);
+            var transformable = Connect(new TransformableBehavior(null!), transformation);
             transformable.SetAllow(scale: scale);
             scene.Attach(scene.Front, transformable);
 
@@ -116,7 +116,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var transformation = new Recorder<Matrix>(Matrix.Identity);
-            var transformable = Connect(new TransformableNode(null!), transformation);
+            var transformable = Connect(new TransformableBehavior(null!), transformation);
             transformable.SetAllow(translate: false);
             scene.Attach(scene.Front, transformable);
 
@@ -133,7 +133,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var scene = new BehaviorScene();
             using var transformation = new Recorder<Matrix>(Matrix.Identity);
-            scene.Attach(scene.Front, Connect(new TransformableNode(null!), transformation));
+            scene.Attach(scene.Front, Connect(new TransformableBehavior(null!), transformation));
 
             scene.TouchDown(7, 45, 45);
             scene.TouchMove(7, 55, 45);
@@ -156,7 +156,7 @@ namespace VL.Fu.Tests.Behaviors
             using var scene = new BehaviorScene();
             var start = Matrix.RotationZ(0.3f);
             using var transformation = new Recorder<Matrix>(start);
-            scene.Attach(scene.Front, Connect(new TransformableNode(null!), transformation));
+            scene.Attach(scene.Front, Connect(new TransformableBehavior(null!), transformation));
             scene.Down(60, 60);
             scene.Move(70, 65);
             Assert.AreNotEqual(start, transformation.Value);
@@ -170,8 +170,8 @@ namespace VL.Fu.Tests.Behaviors
         public void TransformableAndMovable_OnOneNode_Warn()
         {
             using var scene = new BehaviorScene();
-            var transformable = new TransformableNode(null!);
-            var movable = new Movable(null!);
+            var transformable = new TransformableBehavior(null!);
+            var movable = new MovableBehavior(null!);
             scene.Attach(scene.Front, transformable, movable);
 
             scene.Down(60, 60);
@@ -180,7 +180,7 @@ namespace VL.Fu.Tests.Behaviors
             Assert.IsTrue(movable.WarnedTransformable);
         }
 
-        private static TransformableNode Connect(TransformableNode transformable, Recorder<Matrix> transformation)
+        private static TransformableBehavior Connect(TransformableBehavior transformable, Recorder<Matrix> transformation)
         {
             transformable.SetTransformation(transformation.Channel);
             return transformable;

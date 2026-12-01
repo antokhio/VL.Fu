@@ -37,8 +37,8 @@ namespace VL.Fu.Behaviors
     /// was disabled, <see cref="Offset"/> returns to its value at the start of the drag.
     /// </para>
     /// </remarks>
-    [ProcessNode(Name = "Scrollable", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
-    public sealed class Scrollable : NodeBase, IBehavior
+    [ProcessNode(Name = "Scrollable (Behavior)", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
+    public sealed class ScrollableBehavior : NodeBase, IBehavior
     {
         private readonly DragGestureRecognizer _drag = new();
 
@@ -58,7 +58,7 @@ namespace VL.Fu.Behaviors
         private Vector2 _lastInWindow = Vector2.Zero;
 
         [Fragment]
-        public Scrollable([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
+        public ScrollableBehavior([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
             : base(nodeContext)
         {
             UpdateButtons();

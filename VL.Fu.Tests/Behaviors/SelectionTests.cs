@@ -8,7 +8,7 @@ using VL.Skia;
 namespace VL.Fu.Tests.Behaviors
 {
     /// <summary>
-    /// <see cref="Selectable"/> and <see cref="SelectionProvider"/>: the left-button rows of the canvas interaction table,
+    /// <see cref="SelectableBehavior"/> and <see cref="SelectionProvider"/>: the left-button rows of the canvas interaction table,
     /// the marquee, the bounds, and the scope rules (S1, S3).
     /// </summary>
     /// <remarks>
@@ -36,8 +36,8 @@ namespace VL.Fu.Tests.Behaviors
 
             public BehaviorScene Scene { get; } = new();
             public SelectionProvider Provider { get; } = new(null!);
-            public Selectable BackItem { get; } = new(null!);
-            public Selectable FrontItem { get; } = new(null!);
+            public SelectableBehavior BackItem { get; } = new(null!);
+            public SelectableBehavior FrontItem { get; } = new(null!);
             public Recorder<bool> Back { get; } = new(false);
             public Recorder<bool> Front { get; } = new(false);
             public Recorder<Optional<RectangleF>> Bounds { get; } = new(default);
@@ -293,7 +293,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var s = new Selection();
             using var child = new Recorder<bool>(true);
-            var childItem = new Selectable(null!);
+            var childItem = new SelectableBehavior(null!);
             childItem.SetIsSelected(child.Channel);
             s.Scene.Attach(s.Scene.Front, s.FrontItem, new SelectionProvider(null!));
             s.Scene.Attach(s.Scene.Child, childItem);
@@ -311,7 +311,7 @@ namespace VL.Fu.Tests.Behaviors
         {
             using var s = new Selection();
             using var child = new Recorder<bool>(false);
-            var childItem = new Selectable(null!);
+            var childItem = new SelectableBehavior(null!);
             childItem.SetIsSelected(child.Channel);
             s.Scene.Attach(s.Scene.Front, s.FrontItem, new SelectionProvider(null!));
             s.Scene.Attach(s.Scene.Child, childItem);

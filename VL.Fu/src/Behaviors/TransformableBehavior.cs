@@ -32,8 +32,8 @@ namespace VL.Fu.Behaviors
     /// </para>
     /// <para>
     /// When a gesture is cancelled, because another gesture took the pointer, Esc was pressed, the pointer was lost or the behavior
-    /// was disabled, <see cref="Transformation"/> returns to its value at the start of the gesture. Use either <see cref="Movable"/>
-    /// or <see cref="Transformable"/> on a node, not both.
+    /// was disabled, <see cref="Transformation"/> returns to its value at the start of the gesture. Use either <see cref="MovableBehavior"/>
+    /// or <see cref="TransformableBehavior"/> on a node, not both.
     /// </para>
     /// <para>
     /// A gesture of this node alone is bracketed by <see cref="IsTransforming"/>, <see cref="OnTransformStart"/>,
@@ -45,11 +45,11 @@ namespace VL.Fu.Behaviors
     /// </para>
     /// </remarks>
     [ProcessNode(
-        Name = "Transformable (Behaviour)",
+        Name = "Transformable (Behavior)",
         HasStateOutput = true,
         FragmentSelection = FragmentSelection.Explicit
     )]
-    public sealed class TransformableNode : NodeBase, IBehavior
+    public sealed class TransformableBehavior : NodeBase, IBehavior
     {
         private readonly DragGestureRecognizer _drag = new();
         private readonly PinchGestureRecognizer _pinch = new();
@@ -85,7 +85,7 @@ namespace VL.Fu.Behaviors
         private Vector2 _pivotAtBegin = Vector2.Zero;
 
         [Fragment]
-        public TransformableNode([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
+        public TransformableBehavior([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
             : base(nodeContext) { }
 
         /// <summary>
@@ -94,7 +94,7 @@ namespace VL.Fu.Behaviors
         public IChannel<Matrix>? Transformation => _transformation;
 
         /// <summary>
-        /// Whether the press found a <see cref="Movable"/> on the same node and warned about it (M1).
+        /// Whether the press found a <see cref="MovableBehavior"/> on the same node and warned about it (M1).
         /// It warns once per behavior.
         /// </summary>
         internal bool WarnedMovable => _warnedMovable;
@@ -666,7 +666,7 @@ namespace VL.Fu.Behaviors
             var behaviors = node.Behaviors;
             for (var i = 0; i < behaviors.Count; i++)
             {
-                if (behaviors[i] is Movable)
+                if (behaviors[i] is MovableBehavior)
                 {
                     _warnedMovable = true;
                     this.LogWarning(

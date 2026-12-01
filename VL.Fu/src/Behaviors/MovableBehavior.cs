@@ -28,12 +28,12 @@ namespace VL.Fu.Behaviors
     /// <para>
     /// When the node is selected under an enabled <see cref="SelectionProvider"/>, dragging it moves every selected item of that provider
     /// together, and a drag of another selected item or inside the provider's selection bounds moves this one along. A pinch on a
-    /// selected <see cref="Transformable"/> maps the position with the group, so items spread apart when the group grows.
+    /// selected <see cref="TransformableBehavior"/> maps the position with the group, so items spread apart when the group grows.
     /// </para>
     /// <para>
     /// When the drag is cancelled, because another gesture took the pointer, Esc was pressed, the pointer was lost or the behavior
-    /// was disabled, <see cref="Position"/> returns to where it was at the press. Use either <see cref="Movable"/> or
-    /// <see cref="Transformable"/> on a node, not both.
+    /// was disabled, <see cref="Position"/> returns to where it was at the press. Use either <see cref="MovableBehavior"/> or
+    /// <see cref="TransformableBehavior"/> on a node, not both.
     /// </para>
     /// <para>
     /// A move of this node alone is bracketed by <see cref="IsMoving"/>, <see cref="OnMoveStart"/>, <see cref="OnMoveEnd"/> and
@@ -42,8 +42,8 @@ namespace VL.Fu.Behaviors
     /// A group move is bracketed once, by its <see cref="SelectionProvider"/>, and fires none of these.
     /// </para>
     /// </remarks>
-    [ProcessNode(Name = "Movable", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
-    public sealed class Movable : NodeBase, IBehavior
+    [ProcessNode(Name = "Movable (Behavior)", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
+    public sealed class MovableBehavior : NodeBase, IBehavior
     {
         private readonly DragGestureRecognizer _drag = new();
 
@@ -69,7 +69,7 @@ namespace VL.Fu.Behaviors
         private Vector2 _positionAtBegin = Vector2.Zero;
 
         [Fragment]
-        public Movable([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
+        public MovableBehavior([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
             : base(nodeContext) { }
 
         /// <summary>
@@ -78,7 +78,7 @@ namespace VL.Fu.Behaviors
         public IChannel<Vector2>? Position => _position;
 
         /// <summary>
-        /// Whether the press found a <see cref="Transformable"/> on the same node and warned about it (M1).
+        /// Whether the press found a <see cref="TransformableBehavior"/> on the same node and warned about it (M1).
         /// It warns once per behavior.
         /// </summary>
         internal bool WarnedTransformable => _warnedTransformable;
@@ -466,7 +466,7 @@ namespace VL.Fu.Behaviors
             var behaviors = node.Behaviors;
             for (var i = 0; i < behaviors.Count; i++)
             {
-                if (behaviors[i] is TransformableNode)
+                if (behaviors[i] is TransformableBehavior)
                 {
                     _warnedTransformable = true;
                     this.LogWarning("This node also has a Transformable. Both move it, so use one of them.");

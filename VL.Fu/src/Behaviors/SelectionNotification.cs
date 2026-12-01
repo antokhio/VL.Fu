@@ -60,7 +60,7 @@ namespace VL.Fu.Behaviors
     /// and writes the items' channels itself, every deselect before any select. Items don't act on it.
     /// </para>
     /// <para>
-    /// A patched item takes part like <see cref="Selectable"/>: it checks <see cref="Concerns"/> with its node, calls <see cref="Offer"/>
+    /// A patched item takes part like <see cref="SelectableBehavior"/>: it checks <see cref="Concerns"/> with its node, calls <see cref="Offer"/>
     /// with its selected channel and kind for <see cref="SelectionAction.CollectItems"/>, and calls <see cref="IncludeBounds"/> for
     /// <see cref="SelectionAction.CollectBounds"/> while selected.
     /// </para>

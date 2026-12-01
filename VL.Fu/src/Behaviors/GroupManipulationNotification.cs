@@ -44,7 +44,7 @@ namespace VL.Fu.Behaviors
     /// with <see cref="TryGetDeltaInParent"/>, through the space it joined with, so items under different parents move alike on screen.
     /// </para>
     /// <para>
-    /// A patched item takes part like <see cref="Movable"/>: on <see cref="GroupPhase.Begin"/> it checks <see cref="Concerns"/> with its node,
+    /// A patched item takes part like <see cref="MovableBehavior"/>: on <see cref="GroupPhase.Begin"/> it checks <see cref="Concerns"/> with its node,
     /// calls <see cref="Join"/> and remembers its value; on <see cref="GroupPhase.Apply"/> it applies the delta to that value; on
     /// <see cref="GroupPhase.Cancel"/> it returns to it. <see cref="GroupPhase.Begin"/> reaches displayed nodes only; the other phases
     /// reach hidden members too.
@@ -88,14 +88,14 @@ namespace VL.Fu.Behaviors
 
         /// <summary>
         /// Whether <paramref name="node"/> takes part in the manipulation that begins: its nearest provider is the transaction's,
-        /// and an enabled <see cref="Selectable"/> on it reports it selected. False for every phase but <see cref="GroupPhase.Begin"/>,
+        /// and an enabled <see cref="SelectableBehavior"/> on it reports it selected. False for every phase but <see cref="GroupPhase.Begin"/>,
         /// so an item selected later stays out.
         /// </summary>
         public bool Concerns(IInteractive node) =>
             _phase == GroupPhase.Begin
             && SelectionProvider.TryFind(node, out var provider, out _)
             && ReferenceEquals(provider, _transaction.Provider)
-            && Selectable.IsSelectedOn(node);
+            && SelectableBehavior.IsSelectedOn(node);
 
         /// <summary>
         /// Makes <paramref name="owner"/>, usually the behavior receiving this notification, a member of the transaction,

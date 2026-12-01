@@ -24,8 +24,8 @@ namespace VL.Fu.Behaviors
     /// Makes the node it is attached to draggable: one pointer pressed with one of <see cref="Buttons"/> that moves further
     /// than <see cref="Threshold"/>. Attach it to a Fu node's behaviors and connect channels to the outputs you need.
     /// </summary>
-    [ProcessNode(Name = "Draggable", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
-    public sealed class Draggable : NodeBase, IBehavior
+    [ProcessNode(Name = "Draggable (Behavior)", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]
+    public sealed class DraggableBehavior : NodeBase, IBehavior
     {
         private readonly DragGestureRecognizer _drag = new();
 
@@ -65,7 +65,7 @@ namespace VL.Fu.Behaviors
 
 Rules:
 
-* `public sealed class X : NodeBase, IBehavior` with `[ProcessNode(Name = "X", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]`. The constructor takes the hidden `NodeContext`, has an empty body and is marked `[Fragment]`, otherwise VL doesn't show the node.
+* `public sealed class XBehavior : NodeBase, IBehavior` in `XBehavior.cs` with `[ProcessNode(Name = "X (Behavior)", HasStateOutput = true, FragmentSelection = FragmentSelection.Explicit)]`. Providers keep their name as the class (`CanvasProvider`, `SelectionProvider`) and only add the tag to the process name (`"CanvasProvider (Behavior)"`). The constructor takes the hidden `NodeContext`, has an empty body and is marked `[Fragment]`, otherwise VL doesn't show the node.
 * There is no behavior base class (v2 §6.1). Copy the cancel and owed-release code from the closest sibling instead:
   * `Draggable` for one pointer;
   * `Pinchable` for two pointers;
