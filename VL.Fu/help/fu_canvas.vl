@@ -210,6 +210,7 @@
             </Patch>
             <Pin Id="LrdUZ9vkY3iPCUwzPHIfAZ" Name="Style" Kind="InputPin" />
             <Pin Id="R3mIYScynLTLy2ry1mN9Vd" Name="Transformation" Kind="InputPin" />
+            <Pin Id="SMCGOymf2gBOw5QdsVW1y9" Name="Hit Test" Kind="InputPin" IsHidden="true" />
             <Pin Id="Fc4vFeOTtuqLoW2UsSaxKh" Name="Update" Kind="ApplyPin" />
             <Pin Id="EvnMmhfpZUGPKpt485gjHV" Name="Behaviors" Kind="InputPin" />
             <Pin Id="FAosX9qPmSGO5ZDMmM0XCl" Name="Config" Kind="InputPin" IsHidden="true" />
@@ -315,6 +316,7 @@
             <Pin Id="ID1IMykwDbsNvgrlE1twGS" Name="Children" Kind="InputPin" />
             <Pin Id="C0t7A7wRYePQX9fI3Awkcg" Name="Style" Kind="InputPin" />
             <Pin Id="IPoJPW6lwrlO78xdWBVV8v" Name="Transformation" Kind="InputPin" />
+            <Pin Id="VAczE3QyMpaNbBhJzyKiWx" Name="Hit Test" Kind="InputPin" IsHidden="true" />
             <Pin Id="JriawoACiLhNMaN9A74tJb" Name="Update" Kind="ApplyPin" />
             <Pin Id="QQ8hVlX5TZqLmgROg4UHGY" Name="Behaviors" Kind="InputPin" />
             <Pin Id="AgXFGY1mY4xM1vZhZcnlgA" Name="Output" Kind="StateOutputPin" />
@@ -485,6 +487,7 @@
                   <Pin Id="OPcVLYbFS6uLgQYrpOPwRt" Name="Children" Kind="InputPin" />
                   <Pin Id="Nz7z0mDFGq9NY72uLtqJJ8" Name="Style" Kind="InputPin" />
                   <Pin Id="TeNZwujXhKcMB7XkhCOOJQ" Name="Transformation" Kind="InputPin" />
+                  <Pin Id="BVq7EwIdT1POKf5g1rp8aw" Name="Hit Test" Kind="InputPin" />
                   <Pin Id="JzktnGCZgtGOmTW18GLarP" Name="Update" Kind="ApplyPin" />
                   <Pin Id="NAyp0kuYmbDOEZ1B82yhns" Name="Behaviors" Kind="InputPin" />
                   <Pin Id="LROF41STazdM6IfbTYaEsG" Name="Output" Kind="StateOutputPin" />
@@ -745,6 +748,14 @@
                   <Pin Id="DLvxmtoS6tmON6BYGiUPb3" Name="Enabled" Kind="InputPin" />
                   <Pin Id="RX7782C2h4ALVrYFBViihL" Name="Output" Kind="StateOutputPin" />
                 </Node>
+                <Node Bounds="377,380,75,19" Id="HmgYGkfImQdPc6YczNoSeA">
+                  <p:NodeReference LastCategoryFullName="Main" LastDependency="fu_canvas.vl">
+                    <Choice Kind="NodeFlag" Name="Node" Fixed="true" />
+                    <Choice Kind="ProcessAppFlag" Name="CircleHitTest" />
+                  </p:NodeReference>
+                  <Pin Id="H4Oc8Ajr8WmPlcoJwO2AM6" Name="Output" Kind="StateOutputPin" />
+                  <Pin Id="QwSMXosBDkQN3jZnw1dq35" Name="Node Context" Kind="InputPin" IsHidden="true" />
+                </Node>
               </Canvas>
               <Patch Id="BQLler42jyqN2G3eRFcwHs" Name="Create" />
               <Patch Id="J5tlKDklT65LGNrHm9AoFl" Name="Update">
@@ -789,6 +800,7 @@
               <Link Id="VuoIxF4Y6pYMFohqpIKUSO" Ids="StvCaQ8ifKzN1gz5IZRQgZ,TeNZwujXhKcMB7XkhCOOJQ" />
               <Link Id="GGFnZUOBwrLOo5R8EO47ug" Ids="RX7782C2h4ALVrYFBViihL,RqPsYI0hTkINsGkKpscA3J" />
               <Link Id="HwcJSj6WELCM1fsYydaZlq" Ids="Ojl19HH6YOEL43VFr2QBSn,NHbXawEnQILQBpxkJTSRvX" />
+              <Link Id="JwIvBDSU5KaMcph1CPJWBh" Ids="H4Oc8Ajr8WmPlcoJwO2AM6,BVq7EwIdT1POKf5g1rp8aw" />
             </Patch>
           </Node>
           <Node Bounds="-72,-219,85,19" Id="Nlq3voNPJKnLuBtAF6XdT3">
@@ -800,6 +812,7 @@
             <Pin Id="EbdbVsaBeQVQCKZ2mO9hzO" Name="Children" Kind="InputPin" />
             <Pin Id="PTxKseZItdFN54yR27Lt5a" Name="Style" Kind="InputPin" />
             <Pin Id="QTmju7ja2WUOAoeBBlrsgH" Name="Transformation" Kind="InputPin" />
+            <Pin Id="Uzr9PS5nY4EOwqbIZkJIMQ" Name="Hit Test" Kind="InputPin" IsHidden="true" />
             <Pin Id="KUYHsVrZCrGM18abzXhALJ" Name="Update" Kind="ApplyPin" />
             <Pin Id="IR5ZgvKjr3hQSR9DI1F1Of" Name="Behaviors" Kind="InputPin" />
             <Pin Id="UzfTIpyGWO4OXobjp6eJHU" Name="Output" Kind="StateOutputPin" />
@@ -814,6 +827,7 @@
             <Pin Id="AchIGuBEvYTQccMHHRPfA1" Name="Children" Kind="InputPin" />
             <Pin Id="FNXV74aAQ6fMLKDWXGtK7K" Name="Style" Kind="InputPin" />
             <Pin Id="AJLFYIBeupCQCNpxMnq98g" Name="Transformation" Kind="InputPin" />
+            <Pin Id="Qq0vEAhhN38NZVi6pbyxqU" Name="Hit Test" Kind="InputPin" IsHidden="true" />
             <Pin Id="GbjNz19Yr9kOJFvRYBgSWk" Name="Update" Kind="ApplyPin" />
             <Pin Id="RlNagw1H5ukLfykELhHtyc" Name="Behaviors" Kind="InputPin" />
             <Pin Id="LKN8hdUr988MM3AeiiKqT9" Name="Output" Kind="StateOutputPin" />
@@ -903,6 +917,7 @@
             <Pin Id="J0SYb9vcPYRP8X20pD8XsF" Name="Children 2" Kind="InputPin" />
             <Pin Id="Bddw7xSC3bsMAH1gktX3VZ" Name="Style" Kind="InputPin" />
             <Pin Id="QI2jFFadSl3MBoT3sz3DZP" Name="Transformation" Kind="InputPin" />
+            <Pin Id="EYAbBuNwSTYNmnWu1OjO22" Name="Hit Test" Kind="InputPin" IsHidden="true" />
             <Pin Id="LTn2sxPsCkZL4k3kBnfWHY" Name="Update" Kind="ApplyPin" />
             <Pin Id="Plga1jwkIixOdNljqqKZmD" Name="Behaviors" Kind="InputPin" />
             <Pin Id="EuwWwSXlIyHPUr8C8W9qRj" Name="Output" Kind="StateOutputPin" />
@@ -1192,6 +1207,7 @@
             <Pin Id="BW47m2y1sUNQSvfSg3kiJU" Name="Children" Kind="InputPin" />
             <Pin Id="Hy3kdkV0FkMP4mqFEKm8y4" Name="Style" Kind="InputPin" />
             <Pin Id="RSn1C44OFpyNclHUxFgAlI" Name="Transformation" Kind="InputPin" />
+            <Pin Id="JQqt701nL2pMAnD00AXZWM" Name="Hit Test" Kind="InputPin" IsHidden="true" />
             <Pin Id="SlILxpygI7XOofMIgVX6B3" Name="Update" Kind="ApplyPin" />
             <Pin Id="SBxIFMCxrJXN0eyaBRRXi1" Name="Behaviors" Kind="InputPin" />
             <Pin Id="Rk6GVcDe1ORNE493yqw6xW" Name="Output" Kind="StateOutputPin" />
@@ -1207,7 +1223,7 @@
             </Patch>
             <Pin Id="GJ6HGOHSRDkNGhkpnoNyD1" Name="Config" Kind="InputPin" IsHidden="true" />
           </Node>
-          <Node Bounds="503,-580,88,19" Id="OrFgs6OcfxuOzVmxxZSsoj">
+          <Node Bounds="602,-540,88,19" Id="OrFgs6OcfxuOzVmxxZSsoj">
             <p:NodeReference LastCategoryFullName="Fu.Styles" LastDependency="VL.Fu.vl">
               <Choice Kind="NodeFlag" Name="Node" Fixed="true" />
               <CategoryReference Kind="Category" Name="Styles" NeedsToBeDirectParent="true">
@@ -1267,6 +1283,7 @@
             <Pin Id="UWHNRtmzUMqMmPoAy3mTfs" Name="Children" Kind="InputPin" />
             <Pin Id="Dz7AYqiy0VOMIc3orktIi2" Name="Style" Kind="InputPin" />
             <Pin Id="ULipRpV1brjLRiLI5N6jJj" Name="Transformation" Kind="InputPin" />
+            <Pin Id="QSW4xXLrKWZNy1MoAbPB7D" Name="Hit Test" Kind="InputPin" IsHidden="true" />
             <Pin Id="MpNjI0knZ9ZOoCKGIg5Tdw" Name="Update" Kind="ApplyPin" />
             <Pin Id="OkhMYvsEEGIMZRo2DsPSqk" Name="Behaviors" Kind="InputPin" />
             <Pin Id="UpfMjREKdVuNVgNmIFkTzq" Name="Output" Kind="StateOutputPin" />
@@ -1434,6 +1451,7 @@
             <Pin Id="J7QAwhrEL0XNoHInCfCbO4" Name="Children" Kind="InputPin" />
             <Pin Id="T78eb6Kk9yzMQOKofVG92K" Name="Style" Kind="InputPin" />
             <Pin Id="IE4MaJPjTgGMJVAXUPnuFI" Name="Transformation" Kind="InputPin" />
+            <Pin Id="V2rhfcMNPcoMlxo4Vkgbfa" Name="Hit Test" Kind="InputPin" IsHidden="true" />
             <Pin Id="TEvi8hHDNYGNeZx1Hb40Bd" Name="Update" Kind="ApplyPin" />
             <Pin Id="IpkiwEHudFiN7GW34Uj75O" Name="Behaviors" Kind="InputPin" />
             <Pin Id="TPeMy4A7AXIPDBt54ydbzZ" Name="Output" Kind="StateOutputPin" />
@@ -1622,6 +1640,113 @@
               <Choice Kind="TypeFlag" Name="Vector2" />
             </p:TypeAnnotation>
           </Pad>
+          <Node Bounds="486,-699,63,19" Id="AX8TqOVI3Q2N54u5LjSTxt">
+            <p:NodeReference LastCategoryFullName="Fu.Styles" LastDependency="VL.Fu.vl">
+              <Choice Kind="NodeFlag" Name="Node" Fixed="true" />
+              <CategoryReference Kind="Category" Name="Styles" NeedsToBeDirectParent="true">
+                <p:OuterCategoryReference Kind="Category" Name="Fu" NeedsToBeDirectParent="true" />
+              </CategoryReference>
+              <Choice Kind="ProcessAppFlag" Name="SetHitTest" />
+            </p:NodeReference>
+            <Pin Id="T4Dj7elwtZ0Nw0yYNROyu6" Name="Node Context" Kind="InputPin" IsHidden="true" />
+            <Pin Id="Eupm5FEHV7ILvhIfD5EqUP" Name="Input" Kind="InputPin" />
+            <Pin Id="KmEnhTz9pUdMnN44n4zqYv" Name="Hit Test" Kind="InputPin" />
+            <Pin Id="SgvjQUrhltjNi6INtFNlFI" Name="Output" Kind="OutputPin" />
+          </Node>
+          <!--
+
+    ************************ CircleHitTest ************************
+
+-->
+          <Node Name="CircleHitTest" Bounds="-465,-679" Id="AxvoW7Z7WMpMRFPmw5JmFj">
+            <p:NodeReference>
+              <Choice Kind="ClassDefinition" />
+            </p:NodeReference>
+            <p:Interfaces>
+              <TypeReference LastCategoryFullName="Fu.Core.Interaction" LastDependency="VL.Fu.vl">
+                <Choice Kind="MutableInterfaceType" Name="IHitTest" />
+              </TypeReference>
+            </p:Interfaces>
+            <Patch Id="Ja3kH6nVLLmNVhoBWSgq1q">
+              <Canvas Id="Gk7XiDc0ogmP1HfizRWKUZ" CanvasType="Group">
+                <ControlPoint Id="Mp22zMDi89uQVlLDDKD1xi" Bounds="425,281" />
+                <ControlPoint Id="IcLYm8aww7XOF9sUAn61zm" Bounds="552,340" />
+                <ControlPoint Id="VX0O3Duqv0EQYDGtgs47A4" Bounds="452,480" />
+                <Node Bounds="450,430,105,19" Id="P96BECBhyVbMxLic1HTDPF">
+                  <p:NodeReference LastCategoryFullName="2D.Collision" LastDependency="VL.CoreLib.vl">
+                    <Choice Kind="NodeFlag" Name="Node" Fixed="true" />
+                    <Choice Kind="OperationCallFlag" Name="CircleContainsPoint" />
+                  </p:NodeReference>
+                  <Pin Id="E7vYFAsj139OAe17UwVJyf" Name="Circle" Kind="InputPin" />
+                  <Pin Id="Sg7u2xrodg8QIfod7zB3Y8" Name="Point" Kind="InputPin" />
+                  <Pin Id="PnMTnIRuq84PBaRF9uz8XO" Name="Result" Kind="OutputPin" />
+                </Node>
+                <Node Bounds="450,381,42,26" Id="PAsCjnq2U6iMgEUDTOMdl5">
+                  <p:NodeReference LastCategoryFullName="2D.Circle" LastDependency="VL.CoreLib.vl">
+                    <Choice Kind="NodeFlag" Name="Node" Fixed="true" />
+                    <FullNameCategoryReference ID="2D.Circle" />
+                    <Choice Kind="OperationCallFlag" Name="Circle (Join)" />
+                  </p:NodeReference>
+                  <Pin Id="AZZfpcQpRhPLWvIikqpsKw" Name="Center" Kind="InputPin" />
+                  <Pin Id="SbSAi4o0ZrVNLcL8V4Cf3y" Name="Radius" Kind="InputPin" />
+                  <Pin Id="N2Zlh1o2pPZLT90wI8LfsA" Name="Output" Kind="StateOutputPin" />
+                </Node>
+                <Node Bounds="423,340,46,19" Id="SUc8XR4BxSKLAxXxzqO2E7">
+                  <p:NodeReference LastCategoryFullName="2D.Rectangle" LastDependency="VL.CoreLib.vl">
+                    <Choice Kind="NodeFlag" Name="Node" Fixed="true" />
+                    <FullNameCategoryReference ID="2D.Rectangle" />
+                    <Choice Kind="OperationCallFlag" Name="Center" />
+                  </p:NodeReference>
+                  <Pin Id="PbmiJt4dxqlOWUuxlaYAMq" Name="Input" Kind="StateInputPin" />
+                  <Pin Id="Ijcanzbl6alL5aJ4RHAMNB" Name="Center" Kind="OutputPin" />
+                </Node>
+                <Node Bounds="487,320,42,19" Id="CXlSAQPPTvoMepnKVZIhrn">
+                  <p:NodeReference LastCategoryFullName="2D.Rectangle" LastDependency="VL.CoreLib.vl">
+                    <Choice Kind="NodeFlag" Name="Node" Fixed="true" />
+                    <FullNameCategoryReference ID="2D.Rectangle" />
+                    <Choice Kind="OperationCallFlag" Name="Width" />
+                  </p:NodeReference>
+                  <Pin Id="K5wZXLNRXTlL4y3SzEkn0j" Name="Input" Kind="StateInputPin" />
+                  <Pin Id="Skft1F8RIDPObmKUEnXJf8" Name="Width" Kind="OutputPin" />
+                </Node>
+                <Node Bounds="487,350,25,19" Id="Jeein5cDJgdMnqnDnvX1p9">
+                  <p:NodeReference LastCategoryFullName="Math" LastDependency="VL.CoreLib.vl">
+                    <Choice Kind="NodeFlag" Name="Node" Fixed="true" />
+                    <Choice Kind="OperationCallFlag" Name="*" />
+                  </p:NodeReference>
+                  <Pin Id="PmoSFBp8AzhNGeuiLhej9f" Name="Input" Kind="InputPin" />
+                  <Pin Id="LhubVH1zh6mMPXJy7UDjih" Name="Input 2" Kind="InputPin" DefaultValue="0.5" />
+                  <Pin Id="TYJNtSLQOioLh351CS1C1b" Name="Output" Kind="OutputPin" />
+                </Node>
+              </Canvas>
+              <Patch Id="Ra4LkwjyJlVLupZAHaGZGk" Name="Create" />
+              <!--
+
+    ************************  ************************
+
+-->
+              <ProcessDefinition Id="CQY5r3xNsnePnANu4h1e64" HasStateOut="true">
+                <Fragment Id="EHq8HLwQ4fKL5bKhh3oytO" Patch="Ra4LkwjyJlVLupZAHaGZGk" Enabled="true" />
+                <Fragment Id="Fhzfv3RxzniLEAPvvKkyla" Patch="UWz1RadNfo4NmajwAd0hLQ" />
+              </ProcessDefinition>
+              <Link Id="DlDUaygefGLLipkaO5prsP" Ids="NzmEE4FwN2sPl9q6Nm47fN,Mp22zMDi89uQVlLDDKD1xi" IsHidden="true" />
+              <Patch Id="UWz1RadNfo4NmajwAd0hLQ" Name="HitTest">
+                <Pin Id="NzmEE4FwN2sPl9q6Nm47fN" Name="Layout" Kind="InputPin" />
+                <Pin Id="U7QFccDV5T7Lb50eoxQovM" Name="Local Point" Kind="InputPin" />
+                <Pin Id="FldszqEs9UbOggdBmNxKGW" Name="Result" Kind="OutputPin" />
+              </Patch>
+              <Link Id="Mknb6VX57iSOk9XnwJgXZb" Ids="U7QFccDV5T7Lb50eoxQovM,IcLYm8aww7XOF9sUAn61zm" IsHidden="true" />
+              <Link Id="UvWN5a503tUL3pLzAnApDf" Ids="VX0O3Duqv0EQYDGtgs47A4,FldszqEs9UbOggdBmNxKGW" IsHidden="true" />
+              <Link Id="L1ujWnc9BJXNH5UkKdrJV7" Ids="N2Zlh1o2pPZLT90wI8LfsA,E7vYFAsj139OAe17UwVJyf" />
+              <Link Id="VtUooAHzTt9MLFFSl874Wp" Ids="Mp22zMDi89uQVlLDDKD1xi,PbmiJt4dxqlOWUuxlaYAMq" />
+              <Link Id="P6FlNg4IAmWLB5coK2R9Av" Ids="Ijcanzbl6alL5aJ4RHAMNB,AZZfpcQpRhPLWvIikqpsKw" />
+              <Link Id="TObcpBETC3sPzbpinNWFoF" Ids="Mp22zMDi89uQVlLDDKD1xi,K5wZXLNRXTlL4y3SzEkn0j" />
+              <Link Id="RxbSNt5hvisLTaWA7fWakZ" Ids="IcLYm8aww7XOF9sUAn61zm,Sg7u2xrodg8QIfod7zB3Y8" />
+              <Link Id="GYE92GKveenOUxbb4V8dYM" Ids="PnMTnIRuq84PBaRF9uz8XO,VX0O3Duqv0EQYDGtgs47A4" />
+              <Link Id="OaQXUpbTdiiNdivg38k60R" Ids="Skft1F8RIDPObmKUEnXJf8,PmoSFBp8AzhNGeuiLhej9f" />
+              <Link Id="OFL0hiNSRwfQcAkd0bkM5n" Ids="TYJNtSLQOioLh351CS1C1b,SbSAi4o0ZrVNLcL8V4Cf3y" />
+            </Patch>
+          </Node>
         </Canvas>
         <Patch Id="H1ozNsXQoGEOgBzZ2qaLZt" Name="Create" />
         <Patch Id="Mt8aVXoKBn8L2mbadpIQ8c" Name="Update" />

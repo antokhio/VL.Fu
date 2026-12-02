@@ -3,6 +3,7 @@ using SkiaSharp;
 using Stride.Core.Mathematics;
 using VL.Core;
 using VL.Core.Import;
+using VL.Fu.Core.Constants;
 using VL.Fu.Core.Rendering;
 using VL.Fu.Core.Styles;
 using VL.Fu.Core.Tree;
@@ -28,6 +29,17 @@ namespace VL.Fu.Core.Interaction
         /// </remarks>
         PointerEvents PointerEvents { get; }
         void SetPointerEvents(PointerEvents pointerEvents);
+
+        /// <summary>
+        /// Decides whether a point hits this node itself, after its children missed. Null by default,
+        /// which hits the node's box.
+        /// </summary>
+        /// <remarks>
+        /// Only the pointer's hit test uses it; a marquee and the selection bounds still measure the box.
+        /// Patches set it with the SetHitTest style.
+        /// </remarks>
+        IHitTest? HitTest { get; }
+        void SetHitTest(IHitTest? hitTest);
 
         /// <summary>
         /// The behaviors attached to this node, in pin order.
@@ -61,6 +73,10 @@ namespace VL.Fu.Core.Interaction
         private PointerEvents _styledPointerEvents = PointerEvents.Auto;
         private PointerEvents _committedPointerEvents = PointerEvents.Auto;
 
+        private IHitTest? _hitTest;
+        private IHitTest? _styledHitTest;
+        private IHitTest? _committedHitTest;
+
         private Spread<IBehavior> _behaviors = Spread<IBehavior>.Empty;
         private NotificationDispatcher? _dispatcher;
 
@@ -80,6 +96,12 @@ namespace VL.Fu.Core.Interaction
             _pointerEvents = pointerEvents;
         }
 
+        public IHitTest? HitTest => _hitTest;
+
+        [Fragment(Order = PinOrder.HitTest)]
+        public void SetHitTest([Pin(Visibility = PinVisibility.Optional)] IHitTest? hitTest) =>
+            _hitTest = hitTest;
+
         public IReadOnlyList<IBehavior> Behaviors => _behaviors;
 
         public void SetBehaviors(IReadOnlyList<IBehavior>? behaviors)
@@ -97,7 +119,8 @@ namespace VL.Fu.Core.Interaction
         /// Runs the notifications this node receives as a root. Created by the first one, and dropped when the node
         /// gets a parent or is disposed, which forgets hover and touch state without sending notifications.
         /// </summary>
-        internal NotificationDispatcher Dispatcher => _dispatcher ??= new NotificationDispatcher(this);
+        internal NotificationDispatcher Dispatcher =>
+            _dispatcher ??= new NotificationDispatcher(this);
 
         /// <summary>
         /// Delivers <paramref name="notification"/> into the tree the way <see cref="Renderable{TSelf}.Render"/> draws it,
@@ -123,13 +146,19 @@ namespace VL.Fu.Core.Interaction
         bool INotificationRoot.Forward(InteractionPass pass) =>
             Forward(pass.Notification, pass.Caller, pass, depth: 0);
 
-        bool INotificationRoot.TryBuildHitPath(Vector2 position, SKMatrix parentToWindow, List<IInteractive> path) =>
-            TryBuildHitPath(position, parentToWindow, path);
+        bool INotificationRoot.TryBuildHitPath(
+            Vector2 position,
+            SKMatrix parentToWindow,
+            List<IInteractive> path
+        ) => TryBuildHitPath(position, parentToWindow, path);
 
-        void INotificationRoot.CollectFrames(List<IInteractive> path, List<PendingNotification> output) =>
-            CollectFrames(path, output);
+        void INotificationRoot.CollectFrames(
+            List<IInteractive> path,
+            List<PendingNotification> output
+        ) => CollectFrames(path, output);
 
-        bool IInteractionNode.IsHitTestable => HasLayout && IsDisplayed && _pointerEvents != PointerEvents.None;
+        bool IInteractionNode.IsHitTestable =>
+            HasLayout && IsDisplayed && _pointerEvents != PointerEvents.None;
 
         Vector2 IInteractionNode.TransformPivotInParent => TransformPivotInParent;
 
@@ -150,10 +179,15 @@ namespace VL.Fu.Core.Interaction
         /// A node that wasn't laid out, has display none or <see cref="PointerEvents.None"/> is skipped with its subtree,
         /// and so is a node scaled to zero. Children are asked front to back, only inside the clip area when the node clips,
         /// and the first one hit ends the walk, so nothing falls through to the siblings behind it.
-        /// Otherwise the node itself is hit inside its box; the right and bottom edges belong to the neighbors.
+        /// Otherwise the node itself is hit by its <see cref="HitTest"/>, or inside its box without one;
+        /// the right and bottom edges of the box belong to the neighbors.
         /// An ancestor whose box doesn't contain the point is still on the path when a child overflowing it is hit.
         /// </remarks>
-        internal bool TryBuildHitPath(Vector2 position, SKMatrix parentToWindow, List<IInteractive> path)
+        internal bool TryBuildHitPath(
+            Vector2 position,
+            SKMatrix parentToWindow,
+            List<IInteractive> path
+        )
         {
             if (!HasLayout || !IsDisplayed || _pointerEvents == PointerEvents.None)
                 return false;
@@ -170,12 +204,19 @@ namespace VL.Fu.Core.Interaction
             {
                 for (var i = children.Count - 1; i >= 0; i--)
                 {
-                    if ((object)children[i] is Interactive<TSelf> child && child.TryBuildHitPath(position, nodeToWindow, path))
+                    if (
+                        (object)children[i] is Interactive<TSelf> child
+                        && child.TryBuildHitPath(position, nodeToWindow, path)
+                    )
                         return true;
                 }
             }
 
-            if (Contains(Layout, local))
+            if (
+                _hitTest is null
+                    ? Contains(Layout, local)
+                    : _hitTest.HitTest(Layout, new Vector2(local.X, local.Y))
+            )
                 return true;
 
             path.RemoveAt(path.Count - 1);
@@ -191,16 +232,25 @@ namespace VL.Fu.Core.Interaction
             _styledPointerEvents = pointerEvents;
 
         /// <summary>
-        /// Starts the styled pointer events from <see cref="PointerEvents.Auto"/>.
+        /// Sets the value the running styling pass commits to <see cref="HitTest"/>.
+        /// Each pass starts at null, and the commit writes only when the styled test is another instance than at the last commit,
+        /// so a test set directly is kept until the style changes it.
+        /// </summary>
+        internal void StageHitTest(IHitTest hitTest) => _styledHitTest = hitTest;
+
+        /// <summary>
+        /// Starts the styled pointer events from <see cref="PointerEvents.Auto"/> and the styled hit test from null.
         /// </summary>
         protected override void BeginStyle()
         {
             base.BeginStyle();
             _styledPointerEvents = PointerEvents.Auto;
+            _styledHitTest = null;
         }
 
         /// <summary>
-        /// Commits the styled pointer events if they changed since the last pass.
+        /// Commits the styled pointer events and hit test if they changed since the last pass.
+        /// A hit test is compared by reference, since a patched one doesn't promise value equality.
         /// </summary>
         protected override void EndStyle()
         {
@@ -208,6 +258,12 @@ namespace VL.Fu.Core.Interaction
             {
                 _committedPointerEvents = _styledPointerEvents;
                 SetPointerEvents(_committedPointerEvents);
+            }
+
+            if (!ReferenceEquals(_styledHitTest, _committedHitTest))
+            {
+                _committedHitTest = _styledHitTest;
+                SetHitTest(_committedHitTest);
             }
 
             base.EndStyle();
@@ -263,7 +319,12 @@ namespace VL.Fu.Core.Interaction
         /// since it reaches nodes that already left it, and a route aimed at one behavior gives the last node's
         /// notification to that behavior alone.
         /// </remarks>
-        private bool Forward(INotification notification, CallerInfo caller, InteractionPass pass, int depth)
+        private bool Forward(
+            INotification notification,
+            CallerInfo caller,
+            InteractionPass pass,
+            int depth
+        )
         {
             var checksTree = pass.Route.ChecksTree;
             if (checksTree && !IsAttachedTo(pass.Root))
@@ -273,7 +334,9 @@ namespace VL.Fu.Core.Interaction
             if (pass.Class != DeliveryClass.Control && (!HasLayout || !IsDisplayed))
                 return false;
 
-            var inner = caller.WithTransformation(caller.Transformation.PreConcat(LocalTransformation));
+            var inner = caller.WithTransformation(
+                caller.Transformation.PreConcat(LocalTransformation)
+            );
 
             if (ForwardToChildren(notification, inner, pass, depth) && isInput)
                 return true;
@@ -327,7 +390,12 @@ namespace VL.Fu.Core.Interaction
         /// Input stops at the first child that returns true, like a VL group.
         /// A child that left this node since the route was built, or while its siblings ran, is skipped.
         /// </summary>
-        private bool ForwardToChildren(INotification notification, CallerInfo inner, InteractionPass pass, int depth)
+        private bool ForwardToChildren(
+            INotification notification,
+            CallerInfo inner,
+            InteractionPass pass,
+            int depth
+        )
         {
             var route = pass.Route;
             if (route.Next(depth) is { } next)
@@ -345,7 +413,10 @@ namespace VL.Fu.Core.Interaction
             var children = OrderedChildren;
             for (var i = children.Count - 1; i >= 0; i--)
             {
-                if ((object)children[i] is not Interactive<TSelf> child || !ReferenceEquals(child.Parent, this))
+                if (
+                    (object)children[i] is not Interactive<TSelf> child
+                    || !ReferenceEquals(child.Parent, this)
+                )
                     continue;
 
                 if (child.Forward(notification, inner, pass, depth + 1))
@@ -408,9 +479,15 @@ namespace VL.Fu.Core.Interaction
         }
 
         private static bool Contains(RectangleF area, SKPoint point) =>
-            point.X >= area.X && point.X < area.X + area.Width && point.Y >= area.Y && point.Y < area.Y + area.Height;
+            point.X >= area.X
+            && point.X < area.X + area.Width
+            && point.Y >= area.Y
+            && point.Y < area.Y + area.Height;
 
-        private static bool SameBehaviors(IReadOnlyList<IBehavior> current, IReadOnlyList<IBehavior> next)
+        private static bool SameBehaviors(
+            IReadOnlyList<IBehavior> current,
+            IReadOnlyList<IBehavior> next
+        )
         {
             if (ReferenceEquals(current, next))
                 return true;
@@ -431,7 +508,10 @@ namespace VL.Fu.Core.Interaction
         /// Tells the root's claims which behaviors left this node while pointers are pressed, so the next sweep takes them out
         /// of their claims and sends each a cancel of its own (v2 §5.4 row 6). Nothing is noted while no pointer is pressed.
         /// </summary>
-        private void NoteRemovedBehaviors(IReadOnlyList<IBehavior> previous, IReadOnlyList<IBehavior> current)
+        private void NoteRemovedBehaviors(
+            IReadOnlyList<IBehavior> previous,
+            IReadOnlyList<IBehavior> current
+        )
         {
             if (previous.Count == 0)
                 return;
@@ -471,7 +551,8 @@ namespace VL.Fu.Core.Interaction
                     behavior is null ? "Ignored an empty behavior."
                     : behavior is IInteractive
                         ? $"Ignored '{behavior}': a Fu node is a layer, so it goes into the children, not the behaviors."
-                    : !seen.Add(behavior) ? $"Ignored '{behavior}': it is already attached to this node."
+                    : !seen.Add(behavior)
+                        ? $"Ignored '{behavior}': it is already attached to this node."
                     : null;
 
                 if (problem is null)

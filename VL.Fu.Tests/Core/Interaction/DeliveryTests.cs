@@ -240,6 +240,114 @@ namespace VL.Fu.Tests.Core.Interaction
             Assert.AreEqual(0, scene.Log.Count);
         }
 
+        // Hit test (task 18a)
+
+        private sealed class RecordingHitTest : IHitTest
+        {
+            public List<(RectangleF Layout, Vector2 Point)> Calls { get; } = new();
+
+            public bool HitTest(RectangleF layout, Vector2 localPoint)
+            {
+                Calls.Add((layout, localPoint));
+                return true;
+            }
+        }
+
+        private static Node AddChild(Scene scene, Node parent, string name, float left, float top, float size)
+        {
+            var child = scene.Add(new Node(), name);
+            Place(child, left, top, size);
+            parent.SetChildren(Spread.Create(new[] { child }));
+            scene.Root.CalculateLayout();
+            return child;
+        }
+
+        [TestMethod]
+        public void HitTest_False_FallsThroughToNodeBehind()
+        {
+            using var scene = CreateScene();
+            scene.Front.SetHitTest(new EmptyShape());
+
+            scene.Root.Notify(Down(45, 45), CallerInfo.Default);
+
+            CollectionAssert.AreEqual(All("back", "root"), scene.Log);
+        }
+
+        [TestMethod]
+        public void HitTest_False_ChildrenStillHit_AndBubbleThroughTheNode()
+        {
+            using var scene = CreateScene();
+            AddChild(scene, scene.Front, "child", 0, 0, 10);
+            scene.Front.SetHitTest(new EmptyShape());
+
+            scene.Root.Notify(Down(35, 35), CallerInfo.Default);
+
+            CollectionAssert.AreEqual(All("child", "front", "root"), scene.Log);
+        }
+
+        /// <summary>
+        /// Front turned by 90° about its top-left corner and moved by 5 along its own X: local (x, y) lands on (35 − y, 30 + x).
+        /// </summary>
+        [TestMethod]
+        public void HitTest_GetsLayoutAndLocalPoint()
+        {
+            using var scene = CreateScene();
+            var hitTest = new RecordingHitTest();
+            scene.Front.SetTransformation(Matrix.RotationZ(MathUtil.PiOverTwo) * Matrix.Translation(5, 0, 0));
+            scene.Front.SetHitTest(hitTest);
+
+            scene.Root.Notify(Down(30, 40), CallerInfo.Default);
+
+            Assert.IsTrue(hitTest.Calls.Count > 0);
+            foreach (var (layout, point) in hitTest.Calls)
+            {
+                Assert.AreEqual(new RectangleF(0, 0, 40, 40), layout);
+                Assert.AreEqual(10, point.X, 1e-3f);
+                Assert.AreEqual(5, point.Y, 1e-3f);
+            }
+            CollectionAssert.AreEqual(All("front", "root"), scene.Log);
+        }
+
+        /// <summary>
+        /// Front (30–70) is a frame with a 5 wide border and a child at (45, 45)–(55, 55); Back (10–50) is behind its hole.
+        /// </summary>
+        [TestMethod]
+        public void OutlineShape_Border_HitsTheFrame_Hole_ReachesTheSiblingBehind_ChildWins()
+        {
+            using var scene = CreateScene();
+            AddChild(scene, scene.Front, "child", 15, 15, 10);
+            scene.Front.SetHitTest(new OutlineShape(Thickness: 5));
+
+            scene.Root.Notify(Down(32, 45), CallerInfo.Default);
+            CollectionAssert.AreEqual(All("front", "root"), scene.Log, "The border.");
+
+            Release(scene);
+            scene.Root.Notify(Down(40, 40), CallerInfo.Default);
+            CollectionAssert.AreEqual(All("back", "root"), scene.Log, "The hole, over Back.");
+
+            Release(scene);
+            scene.Root.Notify(Down(60, 60), CallerInfo.Default);
+            CollectionAssert.AreEqual(All("root"), scene.Log, "The hole, over nothing but the root.");
+
+            Release(scene);
+            scene.Root.Notify(Down(50, 50), CallerInfo.Default);
+            CollectionAssert.AreEqual(All("child", "front", "root"), scene.Log, "The child in the hole.");
+        }
+
+        [TestMethod]
+        public void RectShape_Inflate_HitsOutsideTheBox()
+        {
+            using var scene = CreateScene();
+            scene.Front.SetHitTest(new RectShape(Inflate: 5));
+
+            scene.Root.Notify(Down(72, 60), CallerInfo.Default);
+            CollectionAssert.AreEqual(All("front", "root"), scene.Log);
+
+            Release(scene);
+            scene.Root.Notify(Down(76, 60), CallerInfo.Default);
+            CollectionAssert.AreEqual(All("root"), scene.Log);
+        }
+
         [TestMethod]
         public void DisplayNone_IsNotHit()
         {

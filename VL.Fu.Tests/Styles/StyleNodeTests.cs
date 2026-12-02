@@ -1,3 +1,4 @@
+using VL.Fu.Core.Interaction;
 using VL.Fu.Core.Region;
 using VL.Fu.Core.Styles;
 using VL.Fu.Core.Styling;
@@ -175,6 +176,7 @@ namespace VL.Fu.Tests.Styles
             Assert.IsNull(new SetOverflowNode(null!).Output);
             Assert.IsNull(new SetDirectionNode(null!).Output);
             Assert.IsNull(new SetBoxSizingNode(null!).Output);
+            Assert.IsNull(new SetHitTestNode(null!).Output);
             Assert.AreEqual(new WidthStyle(S(), YGValue.Auto), new SetWidthAutoNode(null!).Output);
             Assert.AreEqual(new HeightStyle(S(), YGValue.Auto), new SetHeightAutoNode(null!).Output);
             Assert.AreEqual(new SizeStyle(S(), YGValue.Auto, YGValue.Auto), new SetSizeAutoNode(null!).Output);
@@ -743,6 +745,47 @@ namespace VL.Fu.Tests.Styles
             pointerEvents.SetPointerEvents((PointerEvents)99);
 
             Assert.IsNull(pointerEvents.Output);
+        }
+
+        [TestMethod]
+        public void SetHitTest_WritesValue()
+        {
+            using var node = new Node();
+            var shape = new OutlineShape(Thickness: 3);
+            var hitTest = new SetHitTestNode(null!);
+            hitTest.SetHitTest(shape);
+
+            node.SetStyle(hitTest.Output);
+
+            Assert.AreSame(shape, node.HitTest);
+        }
+
+        [TestMethod]
+        public void SetHitTest_Null_PassesInputThrough()
+        {
+            var ten = Width(10).Output;
+            var hitTest = new SetHitTestNode(null!);
+            hitTest.SetInput(S(ten));
+
+            hitTest.SetHitTest(null);
+
+            Assert.AreSame(ten, hitTest.Output);
+        }
+
+        [TestMethod]
+        public void SetHitTest_ComparesByReference()
+        {
+            var first = new RectShape(Inflate: 2);
+            var hitTest = new SetHitTestNode(null!);
+            hitTest.SetHitTest(first);
+            var output = hitTest.Output;
+
+            hitTest.SetHitTest(first);
+            Assert.AreSame(output, hitTest.Output, "The same instance keeps the output.");
+
+            hitTest.SetHitTest(new RectShape(Inflate: 2));
+            Assert.AreNotSame(output, hitTest.Output, "Another instance replaces it, though it is equal by value.");
+            Assert.AreNotEqual(output, hitTest.Output);
         }
 
         [TestMethod]

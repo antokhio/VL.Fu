@@ -1,5 +1,5 @@
 ---
-applyTo: "VL.Fu/src/Behaviors/Selection*.cs,VL.Fu/src/Behaviors/SelectableBehavior.cs,VL.Fu/src/Styles/PointerEventsNodes.cs,VL.Fu.Tests/Behaviors/Selection*.cs,VL.Fu.Tests/Behaviors/MarqueeHierarchyTests.cs"
+applyTo: "VL.Fu/src/Behaviors/Selection*.cs,VL.Fu/src/Behaviors/SelectableBehavior.cs,VL.Fu/src/Styles/PointerEventsNodes.cs,VL.Fu/src/Styles/HitTestNodes.cs,VL.Fu/src/Shapes/*.cs,VL.Fu/src/Core/Interaction/HitShapes.cs,VL.Fu/src/Core/Interaction/IHitTest.cs,VL.Fu.Tests/Behaviors/Selection*.cs,VL.Fu.Tests/Behaviors/MarqueeHierarchyTests.cs,VL.Fu.Tests/Behaviors/HitTestSelectionTests.cs"
 ---
 
 # Fu selection: hit testing and marquee testing
@@ -9,7 +9,8 @@ different spaces and different rules, so an item can be clickable but not marque
 Written for patches using Fu, such as LidarKit. Placement, spaces and canvas wiring are in
 [fu-canvas-instructions.md](fu-canvas-instructions.md); this guide builds on its §3.
 
-Every number here is asserted by `VL.Fu.Tests\Behaviors\SelectionGeometryTests.cs`. The visiting order and the rules for
+Every number here is asserted by `VL.Fu.Tests\Behaviors\SelectionGeometryTests.cs`, and the hit shapes by
+`HitTestSelectionTests.cs` and `Core\Interaction\HitShapeTests.cs`. The visiting order and the rules for
 nested items are covered by `SelectionTests.cs`, `MarqueeHierarchyTests.cs` and `DeliveryTests.cs`. Keep them in sync.
 
 ## 0. The three tests at a glance
@@ -17,9 +18,9 @@ nested items are covered by `SelectionTests.cs`, `MarqueeHierarchyTests.cs` and 
 | | Point hit test (a press) | Marquee area test | Press inside `SelectionBounds` |
 |---|---|---|---|
 | Decides | which node a press lands on; its item, or the background | which items a marquee selects | whether a background drag moves the group or draws a marquee |
-| Geometry | the node's `Layout` (0, 0, w, h), exactly as drawn: rotated and scaled through the whole chain | the item's `Layout` mapped to the provider node's space, as an **axis-aligned box** | the union of the selected items' axis-aligned boxes |
+| Geometry | the node's `HitTest` shape, or its `Layout` (0, 0, w, h) without one, exactly as drawn: rotated and scaled through the whole chain | the item's `Layout` mapped to the provider node's space, as an **axis-aligned box**; never the hit shape | the union of the selected items' axis-aligned boxes; never the hit shapes |
 | Space | the node's own space, after the pointer goes through the inverse of the chain | the `SelectionProvider` node's space | the `SelectionProvider` node's space |
-| Edges | left and top inside, **right and bottom outside** | the box has to be **fully contained**, touching edges count as inside | **all edges inside** |
+| Edges | the box: left and top inside, **right and bottom outside**; a shape decides its own | the box has to be **fully contained**, touching edges count as inside | **all edges inside** |
 | Children | tested first, front to back; the first hit wins, nothing falls through | each item answers for itself; an overflowing child isn't part of its parent's box | every selected item adds its box |
 | Clip (`SetOverflow` Hidden) | children are hit only inside the clip | **ignored**: a clipped-away item can be marqueed | ignored |
 | `PointerEvents None` | the node and its subtree are skipped | **ignored**: the item can be marqueed | ignored |
@@ -30,7 +31,7 @@ nested items are covered by `SelectionTests.cs`, `MarqueeHierarchyTests.cs` and 
 ## 1. The point hit test
 
 A pointer press in window pixels becomes a hit path, from the root to the deepest node hit (`Interactive.TryBuildHitPath`,
-`Interactive.cs:156-183`):
+`Interactive.cs:176-202`):
 
 1. A node that isn't laid out, has display none or `PointerEvents None` is skipped with its whole subtree. So is a node whose
    chain can't be inverted, for example scaled to zero.
@@ -40,16 +41,41 @@ A pointer press in window pixels becomes a hit path, from the root to the deepes
    inside its clip area, the padding box inside the border (`Layoutable.cs:92`).
 4. The first child that is hit ends the search, and its path is returned with this node on it. Siblings behind it are not asked,
    even if the child's own behaviors ignore the press.
-5. Otherwise the node itself is hit when the point is in `Layout` with the right and bottom edges excluded (`Interactive.cs:410`).
-   A 0×0 node is never hit itself, but its children can be.
+5. Otherwise the node itself is hit when its `HitTest` says so (`Interactive.cs:198`). Without one, that is when the point is in
+   `Layout` with the right and bottom edges excluded (`Interactive.cs:446`). A 0×0 node without a shape is never hit itself,
+   but its children can be. A miss removes the node from the path, so the siblings behind it are asked next: a shape with a
+   hole lets the pointer through to them, and the node's children are still hit, since they were asked first.
 
 So a child that overflows its parent is hit there, and the parent is on the path (`DeliveryTests.Press_OnOverflowingChild_HitsItAndBubblesToParent`).
 A press on the clipped part of a child misses it (`Press_OnClippedPartOfChild_Misses`). A press on the right or bottom edge misses
 (`Press_OnRightOrBottomEdge_Misses`).
 
+### Hit shapes
+
+`IHitTest.HitTest(layout, localPoint)` gets `Layout` and the pointer in the node's own space, so a shape turns, scales and
+pans with the node; its sizes are in the node's units. Set it with the `SetHitTest` style; Fu ships three shapes under
+`Fu.Shapes`, and a patched class can implement `IHitTest` itself:
+
+| Shape | Hits | Pins |
+|---|---|---|
+| `EmptyShape` | nothing: the node is never hit itself, its children still are | none |
+| `RectShape` | `Area`, or the box without one, grown by `Inflate` on every side, half-open. A negative `Inflate` shrinks it. Without values it equals the box, so it undoes an earlier shape | `Area` (optional), `Inflate` = 0 |
+| `OutlineShape` | a band `Thickness` wide along the **inside** of `Area` or the box, like a Yoga border. The hole lets the pointer through. Thicker than half the box is solid; 0 hits nothing | `Area` (optional), `Thickness` = 1 |
+
+To match a Skia stroke of width t centered on the box, give `OutlineShape` the box grown by t / 2 as `Area` and t as
+`Thickness`; built-in Center and Outside alignment is
+[outline-alignment-issue.md](../issues/outline-alignment-issue.md). For a border that stays the same number of DIPs on screen,
+divide by the DIPs per node unit, which the patch knows from its canvas `View`: at 1 unit = 100 DIP, `thicknessDip / (100 × zoom)`.
+
+The shape decides only what a press and hover reach. The marquee and `SelectionBounds` still measure `Layout`, so a hole
+doesn't make the frame unmarqueeable, and an inflated hit area doesn't grow the bounds
+(`HitTestSelectionTests.RectShape_Inflate_ClickOutsideLayoutHits_ButMarqueeAndSelectionBoundsStayOnLayout`). A press in the hole
+of a selected frame is a press inside `SelectionBounds` (§3): it moves the selection when it can move and draws a marquee
+otherwise; a click there clears.
+
 ### Bubbling
 
-The press is then delivered along the path from the deepest node outwards (`Interactive.Forward`, `Interactive.cs:266-330`).
+The press is then delivered along the path from the deepest node outwards (`Interactive.Forward`, `Interactive.cs:302-366`).
 Each node runs, in order: its children's part of the path, its layer, and then its behaviors in pin order.
 
 - A **layer** that returns true for input ends the delivery: the node's behaviors and all its ancestors miss it.
@@ -122,7 +148,7 @@ The bounds are axis-aligned, so the corners of a rotated item's box count as ins
 | Value | Space |
 |---|---|
 | A press, as the behaviors receive it | window pixels; `FuNotificationSender.WindowToNodeMatrix` maps them to the receiving node |
-| The hit box | the hit node's own space: `Layout` |
+| The hit box, or the hit shape | the hit node's own space: `Layout`, and the point the shape gets |
 | An item's box for the marquee (`CollectItems`) | the `SelectionProvider` node's space, always |
 | An item's box for the bounds (`CollectBounds`) | the `SelectionProvider` node's space, or the content's while a new canvas view is pending; the provider maps it back by the view |
 | `MarqueeRect` | the `SelectionProvider` node's space, frozen at the press |
@@ -182,13 +208,13 @@ A node can offer more than once, for example a `Selectable` and a patched behavi
 |---|---|---|
 | Which nodes a press can hit | `SetPointerEvents` style node, `Pointer Events` = None (Auto is the default). The node and its subtree let the press through. | `Styles\PointerEventsNodes.cs:22` |
 | Where a press can hit children | `SetOverflow` Hidden on the parent: children are hit only inside its padding box | `Layoutable.cs:92` |
-| The hit box itself | the node's layout size and position, and its Transformation pin or `SetTransform` style. There is no other shape. | fu-canvas-instructions §2 |
-| Stop a press before it reaches outer nodes | a Layer region that returns true for the notification. It blocks this node's behaviors and all ancestors; it does not pass the press to siblings behind. | `Interactive.cs:266-330` |
+| The hit box itself | the `SetHitTest` style node, `Hit Test` = a shape from `Fu.Shapes` (`EmptyShape`, `RectShape`, `OutlineShape`) or a patched class implementing `IHitTest`. Empty means not set here, so the box holds. The test is compared by reference, so keep one instance while it doesn't change. Otherwise the node's layout size and position, and its Transformation pin or `SetTransform` style | `Styles\HitTestNodes.cs:27`, §1 Hit shapes |
+| Stop a press before it reaches outer nodes | a Layer region that returns true for the notification. It blocks this node's behaviors and all ancestors; it does not pass the press to siblings behind. | `Interactive.cs:302-366` |
 | Whether a press selects | `Selectable.Enabled`; `SelectionProvider.Enabled` | `SelectableBehavior.cs:106`, `SelectionProvider.cs:286` |
 | Whether a drag draws a marquee | `SelectionProvider`: `Mode` (Multi), `Marquee`, `Marquee Buttons` (optional pin) | `SelectionProvider.cs:230`, `:261` |
 | Keep an item out of the marquee | `Selectable.Enabled` false, or display none | `SelectableBehavior.cs:106` |
 | Which items a marquee may mix | `Selectable.Kind` | `SelectableBehavior.cs:98` |
-| An item's box for the marquee | none; see [proposal-hit-and-area-testing.md](../proposals/proposal-hit-and-area-testing.md) | |
+| An item's box for the marquee | none; see [task-interaction-18b](../tasks/task-interaction-18b-area-test.md) | |
 | An item's box for `SelectionBounds` | a patched `IBehavior` that, for `SelectionNotification` with Action `CollectBounds` and `Concerns(node)`, maps a rect in its node's space with `TryGetItemBounds(localRect, out var rect)` and calls `IncludeBounds(rect, movable)`. The mapping goes through the node's whole chain, so it works on a 0 × 0 or rotated node and while a canvas view is pending. `movable` (default true) says whether the item follows a group move; pass false so a drag inside the bounds still draws a marquee. Bounds that aren't finite or have a negative size are dropped, and the provider warns once until a whole collection has none. | `SelectionNotification.cs:191`, `:219` |
 | An item that isn't a `Selectable` | a patched `IBehavior` that, for Action `CollectItems`, calls `Offer(isSelected, kind)`; see §5 for several offers on one node | `SelectionNotification.cs:231`, `MarqueeHierarchyTests.APatchedItemThatOffers_*` |
 | Containment versus intersection | none; see [proposal-hit-and-area-testing.md](../proposals/proposal-hit-and-area-testing.md) | |
@@ -198,15 +224,18 @@ A node can offer more than once, for example a `Selectable` and a patched behavi
 
 ## 7. Gaps
 
-A hit area other than the box, an item's own box for the marquee, and an intersecting marquee have no API yet. They are
-proposed together, as providable `IHitTest` and `IAreaTest`, in
+A hit area other than the box is the `SetHitTest` style (§1 Hit shapes,
+[task-interaction-18a](../tasks/task-interaction-18a-hit-test.md)). An item's own box for the marquee and an intersecting
+marquee have no API yet; the first is specified, as `IAreaTest` and `SetAreaTest`, in
+[task-interaction-18b](../tasks/task-interaction-18b-area-test.md), and both are discussed in
 [proposal-hit-and-area-testing.md](../proposals/proposal-hit-and-area-testing.md).
 
 Keeping a non-hittable item out of the marquee needs no new API: disable its `Selectable` or hide it (§6).
 
 ## Sources
 
-- `VL.Fu\src\Core\Interaction\Interactive.cs:156-183` (hit path), `:266-330` (forwarding), `:410` (point in box)
+- `VL.Fu\src\Core\Interaction\Interactive.cs:176-202` (hit path), `:198` (hit test or box), `:302-366` (forwarding), `:446` (point in box)
+- `VL.Fu\src\Core\Interaction\IHitTest.cs`, `HitShapes.cs` (shapes); `VL.Fu\src\Styles\HitTestNodes.cs:27` (`SetHitTest`); `VL.Fu\src\Shapes\HitShapeNodes.cs` (shape nodes)
 - `VL.Fu\src\Core\Layout\Layoutable.cs:61` (`Layout`), `:92` (`ClipArea`)
 - `VL.Fu\src\Core\Interaction\NotificationDispatcher.cs:187` (subtree query)
 - `VL.Fu\src\Core\Interaction\Recognizers\DragGestureRecognizer.cs:75` (threshold)

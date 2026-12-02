@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using VL.Fu.Core.Interaction;
 using VL.Fu.Core.Region;
 using VL.Fu.Core.Styles;
 using VL.Fu.Core.Styling;
@@ -101,6 +102,75 @@ namespace VL.Fu.Tests.Core.Interaction
             node.SetStyle(new PointerEventsStyle(Array.Empty<IStyle>(), PointerEvents.Auto));
 
             Assert.AreEqual(PointerEvents.None, node.PointerEvents);
+        }
+
+        private static IStyle HitTestStyleOf(IHitTest hitTest) => new HitTestStyle(Array.Empty<IStyle>(), hitTest);
+
+        [TestMethod]
+        public void HitTest_DefaultsToNull()
+        {
+            using var node = new Node();
+
+            Assert.IsNull(node.HitTest);
+        }
+
+        [TestMethod]
+        public void SetHitTest_StoresValue()
+        {
+            using var node = new Node();
+            var shape = new EmptyShape();
+
+            node.SetHitTest(shape);
+
+            Assert.AreSame(shape, node.HitTest);
+        }
+
+        [TestMethod]
+        public void Style_CommitsHitTest_KeepsADirectValueUntilItChanges_AndRemovedReturnsToNull()
+        {
+            using var node = new Node();
+            var styled = new OutlineShape(Thickness: 4);
+            var direct = new EmptyShape();
+            var style = HitTestStyleOf(styled);
+
+            node.SetStyle(style);
+            Assert.AreSame(styled, node.HitTest);
+
+            node.SetHitTest(direct);
+            node.SetStyle(HitTestStyleOf(styled));
+            Assert.AreSame(direct, node.HitTest, "The pass styled the same instance, so the direct value holds.");
+
+            node.SetStyle(null);
+            Assert.IsNull(node.HitTest);
+        }
+
+        [TestMethod]
+        public void Style_ComparesHitTestByReference()
+        {
+            using var node = new Node();
+            var first = new RectShape(Inflate: 2);
+            var second = new RectShape(Inflate: 2);
+            Assert.AreEqual(first, second, "Equal by value.");
+
+            node.SetStyle(HitTestStyleOf(first));
+            node.SetHitTest(null);
+            node.SetStyle(HitTestStyleOf(second));
+
+            Assert.AreSame(second, node.HitTest, "Another instance commits, though it is equal by value.");
+            Assert.AreNotEqual(HitTestStyleOf(first), HitTestStyleOf(second));
+            Assert.AreEqual(HitTestStyleOf(first), HitTestStyleOf(first));
+        }
+
+        [TestMethod]
+        public void HitTestStyle_WithoutATest_IsSkipped_AndTheEarlierValueHolds()
+        {
+            using var node = new Node();
+            var earlier = new EmptyShape();
+
+            node.SetStyle(new HitTestStyle(new IStyle[] { HitTestStyleOf(earlier) }, null!));
+
+            Assert.AreSame(earlier, node.HitTest);
+            Assert.AreEqual(1, node.Warnings.Count);
         }
 
         [TestMethod]

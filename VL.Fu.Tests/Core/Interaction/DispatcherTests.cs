@@ -576,6 +576,23 @@ namespace VL.Fu.Tests.Core.Interaction
         }
 
         [TestMethod]
+        public void Hover_OverTheHole_HoversTheNodeBehind()
+        {
+            using var scene = CreateScene();
+            scene.Front.SetHitTest(new OutlineShape(Thickness: 2));
+
+            scene.Root.Notify(Move(45, 45), CallerInfo.Default);
+            CollectionAssert.AreEqual(Entries("PointerEnter", "root", "back"), scene.Hover);
+            scene.Log.Clear();
+
+            scene.Root.Notify(Move(69, 45), CallerInfo.Default);
+            CollectionAssert.AreEqual(
+                Entries("PointerLeave", "back").Concat(Entries("PointerEnter", "front")).ToArray(),
+                scene.Hover
+            );
+        }
+
+        [TestMethod]
         public void Hover_PrimaryTouch_HoversUntilItLifts()
         {
             using var scene = CreateScene();

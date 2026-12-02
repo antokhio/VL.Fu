@@ -83,7 +83,7 @@ As designed, with these differences:
 
 - **`Link` was already right.** It walks up from the item node's *parent* to the first item of the nearest node that offered, so items of one node were peers already. Only its summary changed. `Outermost` maps each item to its node's first item and checks whether *any* item of that node is in the set, so it also holds for hand-built items whose `Parent` points at a node's other item.
 - **`Offer` merge** scans back only over the trailing items of the same node: `Forward` runs a node's children, then its layer and behaviors, so the node's offers are contiguous at the end of the list.
-- **`TryGetItemBounds(out bounds)`** delegates with `(0, 0, Layout.Width, Layout.Height)`, not `Layout` itself, whose X and Y are the position in the parent.
+- **`TryGetItemBounds(out bounds)`** delegates with `(0, 0, Layout.Width, Layout.Height)`, which equals `Layout`: `Layout` is already in the node's own space, and the position in the parent is the internal `LayoutInParent`.
 - **`Replace` (D5)** is `TargetKind` in `SelectionResolver`: the kind of the first target item that has one, or null.
 - **Baseline** is keyed by `(Node, Channel)` through a private `ItemKeyComparer` (reference equality on both). `RestoreBaseline` was unchanged: it already walks every entry.
 - **Warning (D2)** is `WarnAboutInvalidBounds` in `SelectionProvider`, called after every `CollectBounds` query, which runs only in a complete, non-query pass. `NodeBase.Log` does nothing without a `NodeContext`, as in tests, so an internal `InvalidBoundsWarnings` count makes the throttle observable.

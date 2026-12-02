@@ -216,6 +216,8 @@ classDiagram
     }
     class IInteractive {
         <<interface>>
+        +HitTest IHitTest?
+        +SetHitTest(IHitTest?)
     }
     IRenderable <|-- IInteractive
     ILayer <|-- IInteractive
@@ -282,7 +284,7 @@ NodeBase (INodeBase : IDisposable)                                        [VL.Fu
 **Supporting / Standalone Types:**
 * `Initializer` (`VL.Fu.Core`) — `AssemblyInitializer<Initializer>`
 * `NodeBaseExtensions` (`VL.Fu.Core.Base`) — `LogInfo()`, `LogWarning()`, `LogError()`
-* `PinOrder` (`VL.Fu.Core.Constants`) — internal pin order constants (`Children = -100`, `Style = -50`, `Transform = 0`, `Behavior = 25`, `Debug = 50`, `Enabled = 100`)
+* `PinOrder` (`VL.Fu.Core.Constants`) — internal pin order constants (`Children = -100`, `Style = -50`, `Transform = 0`, `HitTest = 20`, `Behavior = 25`, `BehaviorEvent = 30`, `Debug = 50`, `Enabled = 100`)
 * `TraversableExtensions` (`VL.Fu.Core.Tree`) — `Root()`, `Ancestors()`, `Descendants()`, `IsAncestorOf()`
 * Concrete style records in `VL.Fu.Core.Styles` (`WidthStyle`, `HeightStyle`, `SizeStyle`, `GapStyle`, `TransformStyle`, `TransformOriginStyle`, `AnchorXStyle`, `AnchorYStyle` and `AnchorStyle` (`: Style<IFuNode>`, staged on `Transformable<IFuNode>`; the anchor records take a `YGValue` point or percent per axis), the flex and align records (`FlexDirectionStyle`, `FlexWrapStyle`, `FlexGrowStyle`, `FlexShrinkStyle`, `FlexBasisStyle`, `JustifyContentStyle`, `AlignItemsStyle`, `AlignSelfStyle`, `AlignContentStyle`), the edge records (`PaddingStyle`, `MarginStyle`, `BorderStyle` for one `YGEdge`, and their `LRTB` variants), `MinWidthStyle`, `MaxWidthStyle`, `MinHeightStyle`, `MaxHeightStyle`, `AspectRatioStyle`, the position and display records (`PositionTypeStyle`, `PositionStyle`, `DisplayStyle`, `OverflowStyle`, `DirectionStyle`, `BoxSizingStyle`), plus `YogaValues.Ratio`, where `1` is the whole parent, and internal `YogaDimension`, `YogaEnums`, `YogaEdges`); style process nodes in `VL.Fu.Styles` (`CombineNode`, `SetWidthNode`, `SetWidthRatioNode`, `SetWidthAutoNode`, the obsolete `SetWidthPercentNode`, `SetHeightNode`, `SetHeightRatioNode`, `SetHeightAutoNode`, `SetSizeNode`, `SetSizeRatioNode`, `SetSizeAutoNode`, `GapStyleNode`, `SetGapNode`, `SetRowGapNode`, `SetColumnGapNode`, `SetTransformNode`, `SetTransformOriginNode` and `SetTransformOriginRatioNode` in `TransformNodes.cs`, `SetAnchorXNode`, `SetAnchorXRatioNode`, `SetAnchorYNode`, `SetAnchorYRatioNode`, `SetAnchorNode` and `SetAnchorRatioNode` in `AnchorNodes.cs`, the flex and align setters in `FlexNodes.cs` and `AlignNodes.cs`, `EdgesStyleNode` with the padding, margin and border nodes in five shapes each (edge pin, Uniform, Horizontal, Vertical, LRTB), min/max size nodes with `(Ratio)` variants, `AspectRatioStyleNode` with `SetAspectRatioNode`, `SetAspectRatioVector2Node`, `SetAspectRatioInt2Node`, `SetPositionTypeNode`, `SetPositionXNode`, `SetPositionYNode`, `SetPositionNode`, `SetDisplayNode`, `SetOverflowNode`, `SetDirectionNode`, `SetBoxSizingNode`). See [proposal-style-instructions.md](../proposals/proposal-style-instructions.md)
 * `YogaConfig`, `YogaConfigCache`, `YogaStyleStage` (`VL.Fu.Core.Layout`). See [proposal-layoutable.md](../proposals/proposal-layoutable.md)
@@ -351,7 +353,7 @@ NodeBase (INodeBase : IDisposable)                                        [VL.Fu
   * `Renderable<TSelf>.Render(CallerInfo caller)` captures the caller's viewport area in caller space on roots (`CaptureViewportArea`), skips rendering when `!HasLayout || !IsDisplayed`, pushes `LocalTransformation` onto both `caller.Canvas` and `CallerInfo.Transformation`, renders `Layer`, renders `Children` in forward order, and restores the canvas state.
   * `CalculateRootLayout()` lays a root out into `_explicitBounds ?? _viewportArea` (following the window one frame later when no explicit bounds are set).
 * **Closing the Chain at `IFuNode` (`RegionProvider`, `FuNode`, `FuNodeSpectral`):**
-  * All generic layers (`Traversable<TSelf>` through `Renderable<TSelf>`) and `RegionProvider` carry `[ProcessNode(FragmentSelection = FragmentSelection.Explicit)]` so only `[Fragment]`-marked methods (`SetStyle`, `SetTransformation`, `SetConfig`, `Update`, `SetChildren`) become process-node pins, ordered via `PinOrder`.
+  * All generic layers (`Traversable<TSelf>` through `Renderable<TSelf>`) and `RegionProvider` carry `[ProcessNode(FragmentSelection = FragmentSelection.Explicit)]` so only `[Fragment]`-marked methods (`SetStyle`, `SetTransformation`, `SetHitTest`, `SetConfig`, `Update`, `SetChildren`) become process-node pins, ordered via `PinOrder`.
   * `RegionProvider` closes the CRTP chain at `IFuNode` (`RegionProvider : Interactive<IFuNode>, IFuNode`), implements `IRegion<IRegionProvider.IRegionInlay>` (`Update(IFuNode node, out ILayer layer)`; the patch reads the box to draw into from `node.Layout`), forwards the inlay's `ILayer` output to `SetLayer(layer)` on `Update()`, and disposes the inlay (if `IDisposable`) and clears control-point dictionaries in `Dispose(bool)`.
   * `FuNode` (`[ProcessNode(Name = "FuNode", HasStateOutput = true)]`, `[Region(SupportedBorderControlPoints = ControlPointType.None)]`) exposes `Children` as a collection pin group (`Spread<IFuNode>`) and overrides `Update()` to run `base.Update()` followed by `CalculateRootLayout()`, while `FuNodeSpectral` (`[ProcessNode(Name = "FuNode (Spectral)", HasStateOutput = true)]`) exposes `Children` as a single `Spread<IFuNode>` pin.
 
@@ -380,6 +382,7 @@ With `NodeBase`, `Traversable<TSelf>`, `Stylable<TSelf>`, `Layoutable<TSelf>`, `
   * In `Notify`, notifications should respect `IsDisplayed` and clipping (`Overflow != Visible`) and be routed to `Children` in **reverse paint order** (front-to-back, i.e., `for (int i = Children.Count - 1; i >= 0; i--)`), stopping when a child returns `true` (handled).
 * **Hit-Testing & Pointer Capture:**
   * Pointer notifications (`MouseNotification`, `TouchNotification`) need a local `HitTest` check against `(0, 0, Layout.Width, Layout.Height)` (and clipping bounds).
+  * Done since: the box is the default, and an `IHitTest` set with `SetHitTest` or the `SetHitTest` style replaces it; shapes are in `Fu.Shapes` ([task-interaction-18a-hit-test.md](../tasks/task-interaction-18a-hit-test.md)).
 * **Bridging `INotification` to `Gesture`:**
   * Active gestures (like dragging a slider or scrollbar) need **pointer capture** so the element continues receiving move/up notifications even when the cursor leaves its bounds.
   * `Interactive<TSelf>` can translate raw `INotification` events into high-level `Gesture` records (`Hover`, `Click`, `Drag`, `Scroll`, `Focus`) or allow attaching composable gesture recognizers.
