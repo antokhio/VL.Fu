@@ -352,6 +352,24 @@ namespace VL.Fu.Tests.Behaviors
             Assert.IsFalse(s.Back.Value, "The drag is no click.");
         }
 
+        /// <summary>
+        /// The item's click takes the release, so the provider never sees it: the drag the press started there must not outlive it.
+        /// </summary>
+        [TestMethod]
+        public void AfterAClickOnAnItemThatCantMove_HoverDrawsNothing_AndTheNextDragDrawsAMarquee()
+        {
+            using var s = new Selection();
+            s.Click(15, 15);
+            Assert.IsTrue(s.Back.Value);
+
+            s.Scene.Move(40, 80);
+            s.Scene.Move(90, 90);
+            Assert.AreEqual(0, s.Marquee.Values.Count, "Hovering after the click is no drag.");
+
+            s.Drag(95, 5, 75, 25);
+            CollectionAssert.Contains(s.Marquee.Values, new Optional<RectangleF>(new RectangleF(75, 5, 20, 20)));
+        }
+
         [TestMethod]
         public void OuterClear_DoesNotTouchTheItemsOfANestedProvider()
         {

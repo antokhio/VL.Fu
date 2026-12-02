@@ -43,7 +43,8 @@ namespace VL.Fu.Behaviors
     internal static class SelectionResolver
     {
         /// <summary>
-        /// Sets each item's <see cref="SelectionItem.Parent"/> to the nearest item above it, by walking up its node.
+        /// Sets each item's <see cref="SelectionItem.Parent"/> to the first item of the nearest node above it that offered, by
+        /// walking up its node. Items of one node are peers: they get the same parent and none is the parent of another.
         /// Items whose node isn't an <see cref="IInteractive"/> keep theirs.
         /// </summary>
         public static void Link(IReadOnlyList<SelectionItem> items)
@@ -78,6 +79,7 @@ namespace VL.Fu.Behaviors
         )
         {
             var kind = CurrentKind(items);
+            var replaceKind = action == SelectionAction.Replace ? TargetKind(target, items) : null;
             var deselect = new List<int>();
             var select = new List<int>();
             for (var i = 0; i < items.Count; i++)
@@ -87,7 +89,7 @@ namespace VL.Fu.Behaviors
                 bool? next = action switch
                 {
                     SelectionAction.Clear => false,
-                    SelectionAction.Replace => IsTarget(item, target),
+                    SelectionAction.Replace => IsTarget(item, target) && Matches(item.Kind, replaceKind),
                     SelectionAction.Add when IsTarget(item, target) && allowed => true,
                     SelectionAction.Toggle when IsTarget(item, target) && allowed => !item.Selected,
                     _ => null,
@@ -142,10 +144,22 @@ namespace VL.Fu.Behaviors
         }
 
         /// <summary>
-        /// The items of <paramref name="set"/> that have no item of <paramref name="set"/> above them.
+        /// The items of <paramref name="set"/> that have no item of <paramref name="set"/> above them. A node above counts as in
+        /// the set when any of its items is, whichever one <see cref="SelectionItem.Parent"/> points to.
         /// </summary>
         public static bool[] Outermost(bool[] set, IReadOnlyList<SelectionItem> items)
         {
+            var first = new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
+            var node = new int[items.Count];
+            var nodeInSet = new bool[items.Count];
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (!first.TryGetValue(items[i].Node, out node[i]))
+                    first.Add(items[i].Node, node[i] = i);
+
+                nodeInSet[node[i]] |= set[i];
+            }
+
             var outermost = new bool[items.Count];
             for (var i = 0; i < items.Count; i++)
             {
@@ -155,7 +169,7 @@ namespace VL.Fu.Behaviors
                 outermost[i] = true;
                 for (var parent = items[i].Parent; parent >= 0; parent = items[parent].Parent)
                 {
-                    if (set[parent])
+                    if (nodeInSet[node[parent]])
                     {
                         outermost[i] = false;
                         break;
@@ -248,6 +262,21 @@ namespace VL.Fu.Behaviors
                 depth++;
 
             return depth;
+        }
+
+        /// <summary>
+        /// The kind a plain click on <paramref name="target"/> selects (task 17 D5): that of the target's first item, in traversal
+        /// order, that has one. Null when none has, so every item of the target matches.
+        /// </summary>
+        private static object? TargetKind(object? target, IReadOnlyList<SelectionItem> items)
+        {
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (IsTarget(items[i], target) && items[i].Kind is { } kind)
+                    return kind;
+            }
+
+            return null;
         }
 
         private static bool IsTarget(SelectionItem item, object? target) => target is not null && ReferenceEquals(item.Node, target);

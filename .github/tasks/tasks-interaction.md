@@ -24,5 +24,6 @@ The design and the phase plan are in [summary-interaction-v2.md](../summaries/su
 | N14 | Selection timing: a frame pass after the patch applies, settled and on-time selection bounds, a live marquee | [task-interaction-14-selection-timing.md](task-interaction-14-selection-timing.md) | N10c | done |
 | N15 | `ContextMenuProvider (Behavior)`: right click without a drag reports a `ContextMenuRequest` (window pixels, node space, scaling); the press selects first like Explorer, through the `SelectionProvider` on the same node | [task-interaction-15-context-menu.md](task-interaction-15-context-menu.md) | N10c | done |
 | N16 | Canvas framing: `Frame(rect, padding)`, `Frame(center, zoom)` and `FrameRegion` extension nodes, applied on the next frame; a call cancels gestures | [task-interaction-16-canvas-framing.md](task-interaction-16-canvas-framing.md) | N14 §1 | done |
+| N17 | Selection maintenance: `IncludeBounds(bounds, movable)` finiteness/movable fix, `TryGetItemBounds(localRect, ...)`, single-offer-per-node guard, selection guide sync | [task-interaction-17-selection-maintenance.md](task-interaction-17-selection-maintenance.md) | N10c, N14 | done |
 
 

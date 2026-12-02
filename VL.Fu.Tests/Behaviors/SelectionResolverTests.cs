@@ -315,6 +315,69 @@ namespace VL.Fu.Tests.Behaviors
             AssertWrites(Array.Empty<int>(), new[] { 1 }, Resolve(SelectionAction.Marquee, items, modifiers));
         }
 
+        // Task 17: several items of one node.
+
+        [TestMethod]
+        public void Replace_OnANodeWithSeveralItems_SelectsThoseOfTheFirstKind()
+        {
+            var node = new object();
+            var items = Items(
+                Item(selected: true),
+                ItemOf(node),
+                ItemOf(node, kind: "a"),
+                ItemOf(node, kind: "b"),
+                ItemOf(node, kind: "a")
+            );
+
+            AssertWrites(new[] { 0 }, new[] { 1, 2, 4 }, Resolve(SelectionAction.Replace, items, target: node));
+        }
+
+        [TestMethod]
+        public void Replace_OnANodeWithSeveralKindlessItems_SelectsAll()
+        {
+            var node = new object();
+            var items = Items(ItemOf(node), ItemOf(node));
+
+            AssertWrites(Array.Empty<int>(), new[] { 0, 1 }, Resolve(SelectionAction.Replace, items, target: node));
+        }
+
+        /// <summary>
+        /// The child links to its parent node's first item, which isn't of the current kind; the node's other item is, and covers it.
+        /// </summary>
+        [TestMethod]
+        public void Outermost_CountsEveryItemOfTheParentNode()
+        {
+            var front = new object();
+            var items = Items(
+                Item(bounds: Inside, kind: "b", parent: 1),
+                ItemOf(front, bounds: Inside, kind: "a"),
+                ItemOf(front, bounds: Inside, kind: "b"),
+                Item(selected: true, bounds: Outside, kind: "b")
+            );
+
+            AssertWrites(new[] { 3 }, new[] { 2 }, Resolve(SelectionAction.Marquee, items));
+        }
+
+        [TestMethod]
+        public void Link_ItemsOfOneNode_ArePeers()
+        {
+            using var scene = new BehaviorScene();
+            var items = Items(
+                new SelectionItem(scene.Child, null, false, null),
+                new SelectionItem(scene.Front, null, false, null),
+                new SelectionItem(scene.Front, null, false, null)
+            );
+
+            SelectionResolver.Link(items);
+
+            Assert.AreEqual(1, items[0].Parent, "The child links to the first item of its parent node.");
+            Assert.AreEqual(-1, items[1].Parent);
+            Assert.AreEqual(-1, items[2].Parent);
+        }
+
+        private static SelectionItem ItemOf(object node, RectangleF? bounds = null, string? kind = null) =>
+            new(node, null, false, bounds, kind);
+
         private static SelectionItem Item(bool selected = false, RectangleF? bounds = null, int parent = -1, string? kind = null) =>
             new(new object(), null, selected, bounds, kind) { Parent = parent };
 

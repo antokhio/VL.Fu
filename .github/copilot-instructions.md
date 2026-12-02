@@ -30,6 +30,8 @@
 - `.github/instructions/style-instructions.md`: style records, style nodes and their tests.
 - `.github/instructions/behavior-instructions.md`: behaviors, recognizers, claims and their tests.
 - `.github/instructions/fu-canvas-instructions.md`: placement, transform composition, spaces and the canvas wiring for patches, backed by `CanvasPipelineTests`.
+- `.github/instructions/fu-selection-instructions.md`: point hit testing versus marquee area testing, selection spaces, nested selectables and their overrides, backed by `SelectionGeometryTests`.
+
 
 ## Workflow
 

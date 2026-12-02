@@ -61,7 +61,7 @@ namespace VL.Fu.Behaviors
     /// </para>
     /// <para>
     /// A patched item takes part like <see cref="SelectableBehavior"/>: it checks <see cref="Concerns"/> with its node, calls <see cref="Offer"/>
-    /// with its selected channel and kind for <see cref="SelectionAction.CollectItems"/>, and calls <see cref="IncludeBounds(RectangleF)"/> for
+    /// with its selected channel and kind for <see cref="SelectionAction.CollectItems"/>, and calls <see cref="IncludeBounds(RectangleF, bool)"/> for
     /// <see cref="SelectionAction.CollectBounds"/> while selected.
     /// </para>
     /// </remarks>
@@ -149,6 +149,11 @@ namespace VL.Fu.Behaviors
         internal bool CollectedMovable => _bounds?.Movable ?? false;
 
         /// <summary>
+        /// Whether an item included bounds that aren't finite or have a negative size, which were dropped.
+        /// </summary>
+        internal bool CollectedInvalid => _bounds?.Invalid ?? false;
+
+        /// <summary>
         /// The items that offered themselves, in the order they did: front-most first, children before their parents.
         /// Empty for every action but <see cref="SelectionAction.CollectItems"/>.
         /// </summary>
@@ -167,36 +172,51 @@ namespace VL.Fu.Behaviors
         /// in the space the provider asks for (S8): its node's, or its content's while a canvas's new view isn't shown yet.
         /// False while the node or that space is scaled to zero.
         /// </summary>
-        public bool TryGetItemBounds(out RectangleF bounds)
+        public bool TryGetItemBounds(out RectangleF bounds) =>
+            TryGetItemBounds(
+                Sender is FuNotificationSender sender
+                    ? new RectangleF(0, 0, sender.Node.Layout.Width, sender.Node.Layout.Height)
+                    : default,
+                out bounds
+            );
+
+        /// <summary>
+        /// Maps <paramref name="localBounds"/>, in the space of the node receiving this notification, into the space the provider
+        /// asks for, as <see cref="TryGetItemBounds(out RectangleF)"/> maps the node's box. It goes through the node's whole chain,
+        /// so it works on a node of any size, rotated or not, and while a canvas's new view isn't shown yet.
+        /// </summary>
+        /// <remarks>
+        /// False while the node or that space is scaled to zero, and for bounds that aren't finite or have a negative size.
+        /// </remarks>
+        public bool TryGetItemBounds(RectangleF localBounds, out RectangleF bounds)
         {
             bounds = default;
             if (
-                Sender is not FuNotificationSender { WindowToNodeMatrix: { } windowToItem } sender
+                !IsValid(localBounds)
+                || Sender is not FuNotificationSender { WindowToNodeMatrix: { } windowToItem }
                 || _windowToProvider is not { } windowToProvider
                 || !windowToItem.TryInvert(out var itemToWindow)
             )
                 return false;
 
-            var layout = sender.Node.Layout;
             var itemToProvider = itemToWindow.PostConcat(windowToProvider);
-            var mapped = itemToProvider.MapRect(SKRect.Create(layout.Width, layout.Height));
+            var mapped = itemToProvider.MapRect(
+                SKRect.Create(localBounds.X, localBounds.Y, localBounds.Width, localBounds.Height)
+            );
             bounds = new RectangleF(mapped.Left, mapped.Top, mapped.Width, mapped.Height);
             return true;
         }
 
         /// <summary>
-        /// Adds <paramref name="bounds"/>, in the space <see cref="TryGetItemBounds"/> uses, to the selection bounds the provider collects.
-        /// Only <see cref="SelectionAction.CollectBounds"/> collects; for the other actions, and for bounds that aren't finite, it does nothing.
+        /// Adds <paramref name="bounds"/>, in the space <see cref="TryGetItemBounds(out RectangleF)"/> uses, to the selection bounds
+        /// the provider collects. <paramref name="movable"/> tells whether the item follows a group move: then a drag inside the
+        /// bounds moves the selection, otherwise it draws a marquee.
         /// </summary>
         /// <remarks>
-        /// The item counts as one that follows a group move, so a drag inside the bounds moves the selection rather than drawing a marquee.
+        /// Only <see cref="SelectionAction.CollectBounds"/> collects; for the other actions it does nothing. Bounds that aren't
+        /// finite or have a negative size are dropped, don't count as movable, and the provider warns about them.
         /// </remarks>
-        public void IncludeBounds(RectangleF bounds) => _bounds?.Include(bounds, movable: true);
-
-        /// <summary>
-        /// Adds <paramref name="bounds"/> like <see cref="IncludeBounds(RectangleF)"/>, saying whether the item follows a group move.
-        /// </summary>
-        internal void IncludeBounds(RectangleF bounds, bool movable) => _bounds?.Include(bounds, movable);
+        public void IncludeBounds(RectangleF bounds, bool movable = true) => _bounds?.Include(bounds, movable);
 
         /// <summary>
         /// Offers the node receiving this notification as an item of the provider, with the channel that holds whether it is selected
@@ -204,6 +224,10 @@ namespace VL.Fu.Behaviors
         /// the change. Only <see cref="SelectionAction.CollectItems"/> collects; for the other actions, and for a node the provider
         /// doesn't concern, it does nothing.
         /// </summary>
+        /// <remarks>
+        /// A second offer of the same node with the same channel doesn't add an item: the item keeps the first offer's place and
+        /// takes the later offer's kind. With another channel it is an item of its own (task 17 D3).
+        /// </remarks>
         public void Offer(IChannel<bool>? isSelected, object? kind = null)
         {
             if (
@@ -213,11 +237,29 @@ namespace VL.Fu.Behaviors
             )
                 return;
 
+            // A node offers after its children, all at once, so its earlier items are at the end.
+            for (var i = _items.Count - 1; i >= 0 && ReferenceEquals(_items[i].Node, node); i--)
+            {
+                if (ReferenceEquals(_items[i].IsSelected, isSelected))
+                {
+                    _items[i] = _items[i] with { Kind = kind };
+                    return;
+                }
+            }
+
             RectangleF? bounds = TryGetItemBounds(out var b) ? b : null;
             _items.Add(
                 new SelectionItem(node, isSelected, isSelected?.Value ?? false, bounds, kind)
             );
         }
+
+        private static bool IsValid(RectangleF bounds) =>
+            float.IsFinite(bounds.X)
+            && float.IsFinite(bounds.Y)
+            && float.IsFinite(bounds.Width)
+            && float.IsFinite(bounds.Height)
+            && bounds.Width >= 0
+            && bounds.Height >= 0;
 
         /// <summary>
         /// Whether <paramref name="outer"/> fully contains <paramref name="inner"/> (C3). Touching edges count as inside.
@@ -250,21 +292,23 @@ namespace VL.Fu.Behaviors
         {
             private RectangleF? _value;
             private bool _movable;
+            private bool _invalid;
 
             public RectangleF? Value => _value;
 
             public bool Movable => _movable;
 
+            public bool Invalid => _invalid;
+
             public void Include(RectangleF bounds, bool movable)
             {
-                _movable |= movable;
-                if (
-                    !float.IsFinite(bounds.X)
-                    || !float.IsFinite(bounds.Y)
-                    || !float.IsFinite(bounds.Width)
-                    || !float.IsFinite(bounds.Height)
-                )
+                if (!IsValid(bounds))
+                {
+                    _invalid = true;
                     return;
+                }
+
+                _movable |= movable;
 
                 if (_value is not { } current)
                 {

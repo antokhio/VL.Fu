@@ -1,4 +1,5 @@
 using System.Reactive;
+using System.Runtime.CompilerServices;
 using SkiaSharp;
 using Stride.Core.Mathematics;
 using VL.Core;
@@ -114,7 +115,8 @@ namespace VL.Fu.Behaviors
 
         private Keys _lastModifiers = Keys.None;
         private readonly List<BaselineEntry> _baseline = new();
-        private readonly Dictionary<object, int> _baselineIndex = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<(object Node, object? Channel), int> _baselineIndex = new(ItemKeyComparer.Instance);
+        private bool _warnedInvalidBounds = false;
 
         private GroupTransaction? _predicted = null;
         private RectangleF _boundsAtStart;
@@ -676,8 +678,35 @@ namespace VL.Fu.Behaviors
             var modifiers = (via as NotificationBase)?.ModifierKeys ?? Keys.None;
             var query = new SelectionNotification(this, SelectionAction.CollectBounds, null, default, windowToBounds, modifiers);
             via.Query(query);
+            WarnAboutInvalidBounds(query.CollectedInvalid);
             movable = query.CollectedMovable;
             return query.CollectedBounds;
+        }
+
+        /// <summary>
+        /// How often the provider warned that an item included bounds that aren't finite or have a negative size. For tests,
+        /// which have no patch to show the warning on.
+        /// </summary>
+        internal int InvalidBoundsWarnings { get; private set; }
+
+        /// <summary>
+        /// Warns once about dropped bounds, then stays quiet until a whole collection without any re-arms it: bounds are
+        /// collected every frame, and a valid item in the same collection doesn't mean the invalid one was fixed.
+        /// </summary>
+        private void WarnAboutInvalidBounds(bool invalid)
+        {
+            if (!invalid)
+            {
+                _warnedInvalidBounds = false;
+                return;
+            }
+
+            if (_warnedInvalidBounds)
+                return;
+
+            _warnedInvalidBounds = true;
+            InvalidBoundsWarnings++;
+            this.LogWarning("An item included selection bounds that aren't finite or have a negative size. They are ignored.");
         }
 
         private void WriteBounds(RectangleF? bounds) =>
@@ -786,10 +815,10 @@ namespace VL.Fu.Behaviors
             for (var i = 0; i < items.Count; i++)
             {
                 var item = items[i];
-                if (!_baselineIndex.TryGetValue(item.Node, out var index))
+                if (!_baselineIndex.TryGetValue((item.Node, item.IsSelected), out var index))
                 {
                     index = _baseline.Count;
-                    _baselineIndex.Add(item.Node, index);
+                    _baselineIndex.Add((item.Node, item.IsSelected), index);
                     _baseline.Add(new BaselineEntry(item.IsSelected, item.Selected));
                 }
 
@@ -988,8 +1017,22 @@ namespace VL.Fu.Behaviors
         }
 
         /// <summary>
-        /// An item's channel and whether it was selected when the marquee first saw it.
+        /// An item's channel and whether it was selected when the marquee first saw it, one per node and channel.
         /// </summary>
         private readonly record struct BaselineEntry(IChannel<bool>? IsSelected, bool Selected);
+
+        /// <summary>
+        /// Compares an item's node and channel by reference, as <see cref="SelectionNotification.Offer"/> tells items apart.
+        /// </summary>
+        private sealed class ItemKeyComparer : IEqualityComparer<(object Node, object? Channel)>
+        {
+            public static ItemKeyComparer Instance { get; } = new();
+
+            public bool Equals((object Node, object? Channel) x, (object Node, object? Channel) y) =>
+                ReferenceEquals(x.Node, y.Node) && ReferenceEquals(x.Channel, y.Channel);
+
+            public int GetHashCode((object Node, object? Channel) key) =>
+                HashCode.Combine(RuntimeHelpers.GetHashCode(key.Node), key.Channel is null ? 0 : RuntimeHelpers.GetHashCode(key.Channel));
+        }
     }
 }

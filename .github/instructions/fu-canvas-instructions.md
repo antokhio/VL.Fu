@@ -76,6 +76,9 @@ So a local point p lands at `B + P + M(p − P)` in the parent.
 | Selection bounds | the `SelectionProvider` node's space, or the content's space while a new view isn't shown yet | `Layout` of **the node carrying `Selectable`**, mapped there as an axis-aligned box (`SelectionNotification.cs:160-180`) |
 | Notifications a behavior receives | window pixels, with the node's own space one step away | `FuNotificationSender` carries the node and its window-to-node matrix, built from the same chain (`Interactive.cs:266-300`) |
 
+How a press is hit-tested, how a marquee tests its items, and how each can be changed are covered in
+[fu-selection-instructions.md](fu-selection-instructions.md).
+
 ## 4. Known-good canvas wiring
 
 Viewport → World → Outer item → Inner content. In this wiring, 1 canvas unit = 100 DIP, and everything is laid out in **DIPs**.
