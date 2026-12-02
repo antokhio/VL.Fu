@@ -13,7 +13,7 @@ Cut from [summary-render-composition.md](../summaries/summary-render-composition
 | 05 | [Sibling z-index](task-render-05-zindex.md) | 04 | proposed |
 | 06 | [Overlay / portal](task-render-06-overlay.md) | 05, interaction | deferred |
 | 07 | [SetClipRect style](task-render-07-clip-rect.md) | 01 | proposed |
-| 08 | [Scrolling through SetTransform](task-render-08-scrolling.md) | 01; input with interaction | proposed |
+| 08 | [Scrolling through SetTransform](task-render-08-scrolling.md) | 01; input with interaction | superseded by interaction N9b `Scrollable` |
 
 01 and 02 can run in parallel. The render order every task fits into:
 
@@ -32,7 +32,7 @@ Render(caller)
   RestoreToCount(save)
 ```
 
-`Notify` mirrors it in reverse once interaction lands. `Interactable.Notify` is still a stub, so every hit-testing part is deferred.
+`Notify` mirrors it in reverse once interaction lands. `Interactive.Notify` is still a stub, so every hit-testing part is deferred.
 
 ## Not planned
 

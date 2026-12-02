@@ -1,30 +1,29 @@
-﻿using Stride.Core.Mathematics;
-using VL.Core;
+﻿using VL.Core;
 using VL.Core.Import;
 using VL.Core.PublicAPI;
-using VL.Fu.Core.Rendering;
+using VL.Fu.Core.Interaction;
 using VL.Model;
 using VL.Skia;
 
 namespace VL.Fu.Core.Region
 {
     /// <summary>
-    /// A node whose content is patched inside it, as a VL region. Continues the interface chain after <see cref="IRenderable"/>,
-    /// since the inlay draws into the node's layer.
+    /// A node whose content is patched inside it, as a VL region. Continues the interface chain after <see cref="IInteractive"/>,
+    /// since the inlay draws into the node's layer, which also receives its notifications.
     /// </summary>
-    public interface IRegionProvider : IRenderable, IRegion<IRegionProvider.IRegionInlay>
+    public interface IRegionProvider : IInteractive, IRegion<IRegionProvider.IRegionInlay>
     {
         public interface IRegionInlay
         {
             /// <summary>
-            /// Runs the patch inside the node. <paramref name="bounds"/> is the node's box in its own space, where the layer draws:
-            /// (0, 0) is its top-left corner and the size is the one from <see cref="Core.Layout.ILayoutable.Layout"/>.
+            /// Runs the patch inside the node. Its layer draws in the node's own space, and <see cref="Core.Layout.ILayoutable.Layout"/>
+            /// on <paramref name="node"/> is the box to draw into.
             /// </summary>
             /// <remarks>
-            /// The inlay runs before the root lays the tree out, so the size is the one from the previous layout pass,
+            /// The inlay runs before the root lays the tree out, so the layout is the one from the previous pass,
             /// and it is empty until the node was laid out once.
             /// </remarks>
-            void Update(IFuNode node, RectangleF bounds, out ILayer layer);
+            void Update(IFuNode node, out ILayer layer);
         }
     }
 
@@ -33,7 +32,7 @@ namespace VL.Fu.Core.Region
     /// and its parent and children are typed as <see cref="IFuNode"/>.
     /// </summary>
     [ProcessNode(FragmentSelection = FragmentSelection.Explicit)]
-    public abstract class RegionProvider : Renderable<IFuNode>, IFuNode
+    public abstract class RegionProvider : Interactive<IFuNode>, IFuNode
     {
         private IRegionProvider.IRegionInlay? _inlay;
         private readonly Dictionary<InputDescription, object?> _inputs = new();
@@ -54,8 +53,7 @@ namespace VL.Fu.Core.Region
             if (_inlay is null)
                 return;
 
-            var layout = Layout;
-            _inlay.Update(this, new RectangleF(0, 0, layout.Width, layout.Height), out var layer);
+            _inlay.Update(this, out var layer);
 
             this.SetLayer(layer);
         }

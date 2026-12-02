@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2011/10/nuspec.xsd">
+  <metadata>
+    <id>VL.Fu</id>
+    <title>VL.Fu</title>
+    <version>0.0.0</version>
+    <authors>antokhio</authors>
+    <owners>antokhio</owners>
+    <projectUrl>https://github.com/antokhio/VL.Fu</projectUrl>
+    <repository type="git" url="https://github.com/antokhio/VL.Fu" />
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <summary>Functional UI layout and interaction library for vvvv</summary>
+    <description>VL.Fu provides Yoga-based flexbox layout, styling, and notification-native pointer interaction behaviors for vvvv gamma.</description>
+    <tags>vl, vvvv, gamma, ui, layout, yoga, skia</tags>
+    <readme>README.md</readme>
+    <license type="file">LICENSE</license>
+    <dependencies>
+      <group targetFramework="net8.0">
+        <dependency id="antokhio.YogaSharp" version="1.2.0" />
+      </group>
+    </dependencies>
+  </metadata>
+  <files>
+    <file src="..\VL.Fu\lib\net8.0\**" target="lib\net8.0\" exclude="" />
+    <file src="..\VL.Fu\*.vl" target="" exclude="" />
+    <file src="..\VL.Fu\help\**" target="help\" exclude="" />
+    <file src="..\README.md" />
+    <file src="..\LICENSE" />
+  </files>
+</package>

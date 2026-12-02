@@ -3,10 +3,10 @@ using VL.Core.Import;
 using VL.Core.PublicAPI;
 using VL.Fu.Core.Constants;
 using VL.Fu.Core.Region;
-using VL.Fu.Core.Rendering;
 using VL.Fu.Core.Tree;
 using VL.Lib.Collections;
 using VL.Model;
+using VL.Skia;
 
 namespace VL.Fu
 {
@@ -37,6 +37,16 @@ namespace VL.Fu
         }
 
         /// <summary>
+        /// Attaches behaviors to this node, in pin order. Fu's behaviors and behaviors patched in VL are treated alike.
+        /// Empty pins and Fu nodes are ignored, and a behavior connected twice is attached once.
+        /// </summary>
+        [Fragment(Order = PinOrder.Behavior)]
+        public void SetBehaviors(Spread<IBehavior> behaviors)
+        {
+            base.SetBehaviors(behaviors);
+        }
+
+        /// <summary>
         /// Runs the patch inside the node, then lays the tree out if this node is its root.
         /// Children are upstream, so they ran before this and the layout sees this frame's tree and styles.
         /// The root lays out into its bounds if set, otherwise into the viewport of its last render.
@@ -50,12 +60,14 @@ namespace VL.Fu
     }
 
     [ProcessNode(Name = "FuNode (Spectral)", HasStateOutput = true)]
-    public class FuNodeSpectral : FuNode
+    [Region(SupportedBorderControlPoints = ControlPointType.None)]
+    public class FuNodeSpectral : FuNode, IFuNode
     {
         [Fragment(Order = PinOrder.Children)]
         public FuNodeSpectral([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
             : base(nodeContext) { }
 
+        [Fragment(Order = PinOrder.Children)]
         public override void SetChildren(Spread<IFuNode> children)
         {
             base.SetChildren(children);

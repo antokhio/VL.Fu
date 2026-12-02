@@ -165,6 +165,7 @@ namespace VL.Fu.Tests.Core.Rendering
             var (root, child) = CreateScene(YGOverflow.Hidden);
             using (root) using (child)
             {
+                root.SetTransformOrigin(Vector2.Zero, new Vector2(0.5f, 0.5f));
                 root.SetTransformation(Matrix.RotationZ(MathUtil.PiOverFour) * Matrix.Translation(10, 10, 0));
 
                 using var bitmap = Render(root);

@@ -235,7 +235,7 @@ public sealed class SetWidthNode : StyleNode
 ```csharp
 public sealed record TransformStyle(IReadOnlyList<Style> Inputs, Matrix Transform) : Style<IFuNode>(Inputs)
 {
-    public override void Build(IFuNode node) => ((Layoutable<IFuNode>)node).StageTransformation(Transform);
+    public override void Build(IFuNode node) => ((Transformable<IFuNode>)node).StageTransformation(Transform);
 }
 ```
 
@@ -293,6 +293,8 @@ Later, if passes show up in measurements: since a `YogaStyle` chain's result is 
   * Bounds: `SetMinWidth`, `SetMinHeight`, `SetMaxWidth`, `SetMaxHeight`, each with a `(Ratio)` variant; `SetAspectRatio`, `SetAspectRatio (Vector2)` and `SetAspectRatio (Int2)` (width and height pairs, both above 0), sharing `AspectRatioStyleNode`.
   * `SetFlex` is left out on purpose: under web defaults Yoga's `flex` only acts as a grow value that `FlexGrow` beats, so it adds nothing over `SetFlexGrow`.
   * Position and display nodes: `SetPositionType`, `SetPositionX`, `SetPositionY`, `SetPosition` (`Vector2`) in `PositionNodes.cs`; `SetDisplay`, `SetOverflow`, `SetDirection`, `SetBoxSizing` in `DisplayNodes.cs`. Display none also skips the node and its subtree in `Renderable.Render`. Overflow only affects layout until clipping lands (see [proposal-render-composition.md](proposal-render-composition.md)).
+  * Anchor: `AnchorXStyle (YGValue X)`, `AnchorYStyle (YGValue Y)` and `AnchorStyle (YGValue X, YGValue Y)`, mirroring `WidthStyle`/`HeightStyle`/`SizeStyle`: each axis is a finite point (layout units) or percent (a ratio of the node's own size), measured from the top-left corner; `AnchorStyle` checks both axes before writing. Nodes in `AnchorNodes.cs` convert like the size nodes: `SetAnchorX`, `SetAnchorX (Ratio)`, `SetAnchorY`, `SetAnchorY (Ratio)`, `SetAnchor` (`Vector2` units) and `SetAnchor (Ratio)` (`(0.5, 0.5)` centres the node on its position). The anchor point of the box lands on the layout position: it moves the node like a translation, outside Yoga, so siblings keep their places, and a ratio anchor follows size changes. `Bounds`, rendering, hit testing, transform pivots and `Scrollable`'s content range all follow it through `Transformable.BoxInParent`. The axis records and `AnchorStyle` write the same slots; the later one wins per axis.
+  * Fu-owned values (transform, origin, anchor) live on `Transformable<TSelf>`, between `Layoutable` and `Renderable`, as loose fields: each record casts to `Transformable<IFuNode>` and calls an internal `StageX`; `BeginStyle` resets the staged value and `EndStyle` commits it once when it differs from the last committed one. On a non-Fu node the record is skipped with a warning.
 * Ratio instead of percent on the facade: `1` is the whole parent. Records stay Yoga-native and store a ratio as `YGUnit.Percent` via `YogaValues.Ratio(ratio)`, which multiplies by `YogaValues.PercentPerRatio` (100).
 * `SetSize` takes a `Vector2`; a non-finite component ignores the whole vector with a warning. `SizeStyle` checks both units before writing, so an unsupported unit leaves both axes untouched. `SetSize` and `SetWidth`/`SetHeight` write the same slots, so the later one wins per axis.
   * Tests in `VL.Fu.Tests\Core\Styling` (`StylableTests.cs`) and `VL.Fu.Tests\Styles` (`StyleNodeTests.cs`).

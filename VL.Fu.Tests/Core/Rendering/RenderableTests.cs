@@ -30,7 +30,15 @@ namespace VL.Fu.Tests.Core.Rendering
 
             public int LayoutChanges { get; private set; }
 
+            public int RootRenders { get; private set; }
+
             public void LayoutRoot() => CalculateRootLayout();
+
+            protected override void OnRenderingAsRoot(CallerInfo caller)
+            {
+                base.OnRenderingAsRoot(caller);
+                RootRenders++;
+            }
 
             public override void Log(LogLevel level, string message, TimeSpan? lifetime = null)
             {
@@ -39,9 +47,9 @@ namespace VL.Fu.Tests.Core.Rendering
                 base.Log(level, message, lifetime);
             }
 
-            protected override void OnLayoutChanged(RectangleF oldLayout, RectangleF newLayout)
+            protected override void OnLayoutChanged(RectangleF oldLayoutInParent, RectangleF newLayoutInParent)
             {
-                base.OnLayoutChanged(oldLayout, newLayout);
+                base.OnLayoutChanged(oldLayoutInParent, newLayoutInParent);
                 LayoutChanges++;
             }
 
@@ -147,13 +155,13 @@ namespace VL.Fu.Tests.Core.Rendering
                 b.SetTransformation(Matrix.Translation(5, 7, 0));
 
                 AssertRect(b.Bounds, 15, 17, 80, 80);
-                AssertRect(b.Layout, 10, 10, 80, 80);
+                AssertRect(b.LayoutInParent, 10, 10, 80, 80);
                 AssertRect(c.Bounds, 90, 10, 50, 80);
             }
         }
 
         [TestMethod]
-        public void Bounds_Rotation_PivotsAroundCenter()
+        public void Bounds_Rotation_PivotsAroundTopLeftByDefault()
         {
             var (root, b, c) = CreateRow();
             using (root) using (b) using (c)
@@ -162,12 +170,12 @@ namespace VL.Fu.Tests.Core.Rendering
 
                 c.SetTransformation(Matrix.RotationZ(MathUtil.PiOverTwo));
 
-                AssertRect(c.Bounds, 75, 25, 80, 50);
+                AssertRect(c.Bounds, 10, 10, 80, 50);
             }
         }
 
         [TestMethod]
-        public void Bounds_Scaling_GrowsFromCenter()
+        public void Bounds_Scaling_GrowsFromTopLeftByDefault()
         {
             var (root, b, c) = CreateRow();
             using (root) using (b) using (c)
@@ -176,16 +184,17 @@ namespace VL.Fu.Tests.Core.Rendering
 
                 b.SetTransformation(Matrix.Scaling(2, 0.5f, 1));
 
-                AssertRect(b.Bounds, -30, 30, 160, 40);
+                AssertRect(b.Bounds, 10, 10, 160, 40);
             }
         }
 
         [TestMethod]
-        public void Bounds_RotationSetBeforeLayout_PivotsAroundLaidOutCenter()
+        public void Bounds_RatioOriginSetBeforeLayout_PivotsAroundLaidOutCenter()
         {
             var (root, b, c) = CreateRow();
             using (root) using (b) using (c)
             {
+                c.SetTransformOrigin(Vector2.Zero, new Vector2(0.5f, 0.5f));
                 c.SetTransformation(Matrix.RotationZ(MathUtil.PiOverTwo));
                 root.CalculateLayout();
 
@@ -194,17 +203,18 @@ namespace VL.Fu.Tests.Core.Rendering
         }
 
         [TestMethod]
-        public void Bounds_RotationWithTopLeftOrigin_PivotsAroundTopLeft()
+        public void Bounds_RotationWithUnitsOrigin_PivotsAroundThatPoint()
         {
             var (root, b, c) = CreateRow();
             using (root) using (b) using (c)
             {
                 root.CalculateLayout();
 
-                b.SetTransformOrigin(new Vector2(-1, -1));
+                // The pivot (80, 0) is b's top-right corner, at (90, 10) in the parent.
+                b.SetTransformOrigin(new Vector2(80, 0), Vector2.Zero);
                 b.SetTransformation(Matrix.RotationZ(MathUtil.PiOverTwo));
 
-                AssertRect(b.Bounds, -70, 10, 80, 80);
+                AssertRect(b.Bounds, 10, -70, 80, 80);
             }
         }
 
@@ -217,7 +227,7 @@ namespace VL.Fu.Tests.Core.Rendering
                 root.CalculateLayout();
                 b.SetTransformation(Matrix.Scaling(2, 2, 1));
 
-                b.SetTransformOrigin(new Vector2(1, 1));
+                b.SetTransformOrigin(Vector2.Zero, new Vector2(1, 1));
 
                 AssertRect(b.Bounds, -70, -70, 160, 160);
             }
@@ -230,7 +240,7 @@ namespace VL.Fu.Tests.Core.Rendering
             using (root) using (b) using (c)
             {
                 root.CalculateLayout();
-                b.SetTransformOrigin(new Vector2(1, -1));
+                b.SetTransformOrigin(new Vector2(5, 5), new Vector2(1, 0));
 
                 b.SetTransformation(Matrix.Translation(5, 7, 0));
 
@@ -239,14 +249,32 @@ namespace VL.Fu.Tests.Core.Rendering
         }
 
         [TestMethod]
-        public void SetTransformOrigin_NonFinite_IsIgnored()
+        public void RatioOrigin_FollowsASizeChange()
+        {
+            var (root, b, c) = CreateRow();
+            using (root) using (b) using (c)
+            {
+                b.SetTransformOrigin(new Vector2(5, 0), new Vector2(1, 0.5f));
+                root.CalculateLayout();
+                Assert.AreEqual(new Vector2(85, 40), b.PivotInNode);
+
+                b.Native->SetWidth(40);
+                root.CalculateLayout();
+
+                Assert.AreEqual(new Vector2(45, 40), b.PivotInNode);
+            }
+        }
+
+        [TestMethod]
+        public void SetTransformOrigin_NonFinite_IsIgnoredWithWarning()
         {
             using var a = new Node("a");
-            a.SetTransformOrigin(new Vector2(1, 1));
+            a.SetTransformOrigin(new Vector2(3, 4), Vector2.Zero);
 
-            a.SetTransformOrigin(new Vector2(float.NaN, 0));
+            a.SetTransformOrigin(Vector2.Zero, new Vector2(float.NaN, 0));
 
-            Assert.AreEqual(new Vector2(1, 1), a.TransformOrigin);
+            Assert.AreEqual(new Vector2(3, 4), a.PivotInNode);
+            Assert.AreEqual(1, a.Warnings.Count);
         }
 
         [TestMethod]
@@ -525,6 +553,107 @@ namespace VL.Fu.Tests.Core.Rendering
             }
         }
 
+        /// <summary>
+        /// A tooltip is framed around the root's bounds, 5% larger. Laying out into its viewport grew the root by that much
+        /// on every frame it was shown.
+        /// </summary>
+        [TestMethod]
+        public void Tooltip_OnRoot_LeavesTheLayoutAsItIs()
+        {
+            using var a = new Node("a");
+            RenderOnce(a);
+            a.LayoutRoot();
+            var changes = a.LayoutChanges;
+
+            for (var frame = 0; frame < 3; frame++)
+            {
+                RenderOnce(a, Tooltip(a.Bounds!.Value));
+                a.LayoutRoot();
+            }
+
+            AssertRect(a.Bounds, 0, 0, 300, 100);
+            Assert.AreEqual(changes, a.LayoutChanges);
+        }
+
+        [TestMethod]
+        public void Tooltip_OnRoot_DrawsTheLayout_WithoutStartingARootRender()
+        {
+            using var a = new Node("a");
+            var log = new List<(string Name, SKMatrix Caller, SKMatrix Canvas)>();
+            a.SetLayer(new RecordingLayer("a", log));
+            RenderOnce(a);
+            a.LayoutRoot();
+            var rootRenders = a.RootRenders;
+            log.Clear();
+
+            RenderOnce(a, Tooltip(a.Bounds!.Value));
+
+            Assert.AreEqual(1, log.Count);
+            Assert.AreEqual(rootRenders, a.RootRenders);
+        }
+
+        [TestMethod]
+        public void Tooltip_OnARootNeverRenderedInAWindow_DrawsNothing_AndLaysNothingOut()
+        {
+            using var a = new Node("a");
+            var log = new List<(string Name, SKMatrix Caller, SKMatrix Canvas)>();
+            a.SetLayer(new RecordingLayer("a", log));
+
+            RenderOnce(a, Tooltip(default));
+            a.LayoutRoot();
+
+            Assert.IsNull(a.Bounds);
+            Assert.AreEqual(0, log.Count);
+            Assert.AreEqual(0, a.RootRenders);
+        }
+
+        /// <summary>
+        /// Hovering a wire in the middle of the tree renders the child alone. It draws where its bounds say, and the tree
+        /// keeps its layout.
+        /// </summary>
+        [TestMethod]
+        public void Tooltip_OnChild_DrawsAtItsBounds_AndLeavesTheLayout()
+        {
+            var (root, b, c) = CreateRow();
+            using (root) using (b) using (c)
+            {
+                var log = new List<(string Name, SKMatrix Caller, SKMatrix Canvas)>();
+                b.SetLayer(new RecordingLayer("b", log));
+                root.CalculateLayout();
+                var changes = b.LayoutChanges;
+
+                RenderOnce(b, caller => caller.AsTooltip);
+                root.LayoutRoot();
+
+                AssertRect(b.Bounds, 10, 10, 80, 80);
+                Assert.AreEqual(1, log.Count);
+                AssertTranslation(log[0].Caller, 10, 10);
+                Assert.AreEqual(changes, b.LayoutChanges);
+            }
+        }
+
+        /// <summary>
+        /// The caller vvvv's tooltip viewer passes: a 160 x 120 viewport, framed around <paramref name="bounds"/> scaled by 1.05
+        /// and widened to the viewport's aspect ratio.
+        /// </summary>
+        private static Func<CallerInfo, CallerInfo> Tooltip(RectangleF bounds) =>
+            caller =>
+            {
+                var width = bounds.Width * 1.05f;
+                var height = bounds.Height * 1.05f;
+                if (width * 120f > height * 160f)
+                    height = width * 120f / 160f;
+                else
+                    width = height * 160f / 120f;
+
+                var scale = width > 0 ? 160f / width : 0f;
+                var fit = SKMatrix
+                    .CreateTranslation(-(bounds.X + bounds.Width / 2), -(bounds.Y + bounds.Height / 2))
+                    .PostConcat(SKMatrix.CreateScale(scale, scale))
+                    .PostConcat(SKMatrix.CreateTranslation(80, 60));
+                return CallerInfo.InRenderer(160, 120, caller.Canvas, null!, 1f).WithTransformation(fit).AsTooltip;
+            };
+
         [TestMethod]
         public void Attach_FormerRoot_DropsItsPlaceAndViewport()
         {
@@ -632,7 +761,7 @@ namespace VL.Fu.Tests.Core.Rendering
                 root.CalculateLayout();
 
                 Assert.AreEqual(1, b.Warnings.Count);
-                AssertRect(b.Layout, 10, 10, 80, 80);
+                AssertRect(b.LayoutInParent, 10, 10, 80, 80);
                 AssertRect(b.Bounds, 1, 2, 3, 4);
             }
         }
