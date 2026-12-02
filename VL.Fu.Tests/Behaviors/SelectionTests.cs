@@ -74,9 +74,10 @@ namespace VL.Fu.Tests.Behaviors
         }
 
         [TestMethod]
-        public void Press_OnUnselectedItem_SelectsIt_AndDeselectsTheOthers()
+        public void Press_OnUnselectedMovableItem_SelectsIt_AndDeselectsTheOthers()
         {
             using var s = new Selection();
+            s.Scene.Attach(s.Scene.Back, s.BackItem, new MovableBehavior(null!));
             s.Select(back: false, front: true);
 
             Assert.IsFalse(s.Scene.Down(15, 15));
@@ -85,10 +86,30 @@ namespace VL.Fu.Tests.Behaviors
             Assert.IsFalse(s.Front.Value);
         }
 
+        /// <summary>
+        /// A drag on an item that can't move draws a marquee, so its press doesn't select yet: the click does.
+        /// </summary>
+        [TestMethod]
+        public void Press_OnUnselectedItemThatCantMove_SelectsOnRelease()
+        {
+            using var s = new Selection();
+            s.Select(back: false, front: true);
+            s.Back.Values.Clear();
+            s.Front.Values.Clear();
+
+            s.Scene.Down(15, 15);
+            Assert.AreEqual(0, s.Back.Values.Count + s.Front.Values.Count, "Nothing is written at the press.");
+
+            Assert.IsTrue(s.Scene.Up(15, 15));
+            CollectionAssert.AreEqual(new[] { true }, s.Back.Values);
+            CollectionAssert.AreEqual(new[] { false }, s.Front.Values);
+        }
+
         [TestMethod]
         public void ShiftPress_Adds_AndCtrlPress_Toggles()
         {
             using var s = new Selection();
+            s.Scene.Attach(s.Scene.Back, s.BackItem, new MovableBehavior(null!));
             s.Select(back: false, front: true);
 
             s.Scene.Down(15, 15, MouseButtons.Left, Keys.Shift);
@@ -98,6 +119,22 @@ namespace VL.Fu.Tests.Behaviors
 
             s.Select(back: false, front: true);
             s.Scene.Down(15, 15, MouseButtons.Left, Keys.Control);
+            Assert.IsTrue(s.Back.Value);
+            Assert.IsTrue(s.Front.Value);
+        }
+
+        [TestMethod]
+        public void ShiftClick_Adds_AndCtrlClick_Toggles_AnItemThatCantMove()
+        {
+            using var s = new Selection();
+            s.Select(back: false, front: true);
+
+            s.Click(15, 15, Keys.Shift);
+            Assert.IsTrue(s.Back.Value);
+            Assert.IsTrue(s.Front.Value);
+
+            s.Select(back: false, front: true);
+            s.Click(15, 15, Keys.Control);
             Assert.IsTrue(s.Back.Value);
             Assert.IsTrue(s.Front.Value);
         }
@@ -247,16 +284,21 @@ namespace VL.Fu.Tests.Behaviors
         }
 
         [TestMethod]
-        public void Drag_InsideTheBounds_DoesNothingYet()
+        public void Drag_InsideTheBounds_WithNothingMovable_DrawsAMarquee()
         {
             using var s = new Selection();
             s.Select(back: true, front: true);
 
-            s.Drag(60, 20, 95, 95);
+            s.Scene.Down(60, 20);
+            s.Scene.Move(75, 50);
+            s.Scene.Move(95, 95);
 
-            Assert.AreEqual(0, s.Marquee.Values.Count);
-            Assert.IsTrue(s.Back.Value);
-            Assert.IsTrue(s.Front.Value);
+            Assert.AreEqual(new RectangleF(60, 20, 35, 75), s.Marquee.Value.Value);
+            Assert.IsFalse(s.Back.Value);
+            Assert.IsFalse(s.Front.Value, "Front isn't fully inside.");
+
+            Assert.IsTrue(s.Scene.Up(95, 95));
+            Assert.IsFalse(s.Marquee.Value.HasValue);
         }
 
         [TestMethod]
@@ -277,9 +319,10 @@ namespace VL.Fu.Tests.Behaviors
         }
 
         [TestMethod]
-        public void DraggingAnItem_DoesNotStartTheMarquee()
+        public void DraggingAMovableItem_DoesNotStartTheMarquee()
         {
             using var s = new Selection();
+            s.Scene.Attach(s.Scene.Back, s.BackItem, new MovableBehavior(null!));
             s.Select(back: false, front: true);
 
             s.Drag(15, 15, 15, 60);
@@ -287,6 +330,26 @@ namespace VL.Fu.Tests.Behaviors
             Assert.AreEqual(0, s.Marquee.Values.Count);
             Assert.IsTrue(s.Back.Value);
             Assert.IsFalse(s.Front.Value);
+        }
+
+        [TestMethod]
+        public void DraggingAnItemThatCantMove_DrawsAMarquee_FromThePress()
+        {
+            using var s = new Selection();
+            s.Select(back: false, front: true);
+            s.Back.Values.Clear();
+
+            s.Scene.Down(15, 15);
+            s.Scene.Move(40, 40);
+            s.Scene.Move(75, 75);
+
+            Assert.AreEqual(new RectangleF(15, 15, 60, 60), s.Marquee.Value.Value);
+            Assert.AreEqual(0, s.Back.Values.Count, "Back is pressed, but neither selected nor inside.");
+            Assert.IsTrue(s.Front.Value);
+
+            Assert.IsTrue(s.Scene.Up(75, 75));
+            Assert.IsFalse(s.Marquee.Value.HasValue);
+            Assert.IsFalse(s.Back.Value, "The drag is no click.");
         }
 
         [TestMethod]
@@ -318,11 +381,165 @@ namespace VL.Fu.Tests.Behaviors
             s.Scene.Attach(s.Scene.Child, childItem);
             s.Select(back: true, front: false);
 
-            s.Scene.Down(35, 35);
+            s.Click(35, 35);
 
             Assert.IsTrue(child.Value);
-            Assert.IsTrue(s.Front.Value, "Front is pressed too, as an item of the outer provider.");
+            Assert.IsTrue(s.Front.Value, "Front is clicked too, as an item of the outer provider.");
             Assert.IsFalse(s.Back.Value);
+        }
+
+        [TestMethod]
+        public void NestedItem_Press_SelectsTheInnerItemOnly_WithoutAnOuterWrite()
+        {
+            using var s = new Selection();
+            using var child = new Recorder<bool>(false);
+            var childItem = new SelectableBehavior(null!);
+            childItem.SetIsSelected(child.Channel);
+            s.Scene.Attach(s.Scene.Child, childItem);
+
+            Assert.IsFalse(s.Scene.Down(35, 35));
+            Assert.IsTrue(s.Scene.Up(35, 35));
+
+            CollectionAssert.AreEqual(new[] { true }, child.Values);
+            Assert.AreEqual(0, s.Front.Values.Count);
+        }
+
+        [TestMethod]
+        public void NestedItem_PressWhileTheOuterIsSelected_MovesTheSelectionInward_InOneWriteEach()
+        {
+            using var s = new Selection();
+            using var child = new Recorder<bool>(false);
+            var childItem = new SelectableBehavior(null!);
+            childItem.SetIsSelected(child.Channel);
+            s.Scene.Attach(s.Scene.Child, childItem);
+            s.Select(back: false, front: true);
+            s.Front.Values.Clear();
+
+            s.Click(35, 35);
+            s.Click(35, 35);
+
+            CollectionAssert.AreEqual(new[] { true }, child.Values);
+            CollectionAssert.AreEqual(new[] { false }, s.Front.Values);
+        }
+
+        [TestMethod]
+        public void NestedItem_ShiftPress_AddsTheInnerItemOnly()
+        {
+            using var s = new Selection();
+            using var child = new Recorder<bool>(false);
+            var childItem = new SelectableBehavior(null!);
+            childItem.SetIsSelected(child.Channel);
+            s.Scene.Attach(s.Scene.Child, childItem);
+            s.Select(back: true, front: false);
+
+            s.Click(35, 35, Keys.Shift);
+
+            Assert.IsTrue(child.Value);
+            Assert.IsTrue(s.Back.Value);
+            Assert.IsFalse(s.Front.Value);
+        }
+
+        [TestMethod]
+        public void NestedItem_PressOnTheOuterOutsideTheInner_SelectsTheOuter()
+        {
+            using var s = new Selection();
+            using var child = new Recorder<bool>(true);
+            var childItem = new SelectableBehavior(null!);
+            childItem.SetIsSelected(child.Channel);
+            s.Scene.Attach(s.Scene.Child, childItem);
+
+            s.Click(60, 60);
+
+            Assert.IsTrue(s.Front.Value);
+            Assert.IsFalse(child.Value);
+        }
+
+        /// <summary>
+        /// LidarKit's setup: Multi mode, a canvas on the provider's node, a nested item selected, nothing movable.
+        /// A left drag on the background outside the bounds writes <see cref="SelectionProvider.MarqueeRect"/> once past the threshold.
+        /// </summary>
+        [TestMethod]
+        public void Marquee_OutsideTheBounds_WithANestedItemSelected_StartsPastTheThreshold()
+        {
+            using var s = new Selection();
+            using var child = new Recorder<bool>(true);
+            using var view = new Recorder<Matrix>(Matrix.Identity);
+            var canvas = new CanvasProvider(null!);
+            canvas.SetView(view.Channel);
+            var childItem = new SelectableBehavior(null!);
+            childItem.SetIsSelected(child.Channel);
+            s.Scene.Attach(s.Scene.Root, canvas, s.Provider);
+            s.Scene.Attach(s.Scene.Child, childItem);
+            s.Scene.Frame();
+            Assert.AreEqual(new RectangleF(30, 30, 10, 10), s.Bounds.Value.Value);
+
+            s.Scene.Down(5, 80);
+            s.Scene.Move(7, 81);
+            s.Scene.Frame();
+            Assert.AreEqual(0, s.Marquee.Values.Count, "Within the threshold.");
+
+            s.Scene.Move(20, 90);
+            Assert.AreEqual(new RectangleF(5, 80, 15, 10), s.Marquee.Value.Value);
+
+            Assert.IsTrue(s.Scene.Up(20, 90));
+            Assert.IsFalse(s.Marquee.Value.HasValue);
+            Assert.IsFalse(child.Value, "A plain marquee over nothing replaces the selection with nothing.");
+        }
+
+        /// <summary>
+        /// LidarKit's repro: a nested item is selected and the press lands on its parent's body, outside it, where nothing can move.
+        /// A click selects the parent on release, without a write at the press.
+        /// </summary>
+        [TestMethod]
+        public void NestedItem_ClickOnTheParentBody_SelectsTheParent_OnRelease()
+        {
+            using var s = new Selection();
+            using var child = new Recorder<bool>(true);
+            var childItem = new SelectableBehavior(null!);
+            childItem.SetIsSelected(child.Channel);
+            s.Scene.Attach(s.Scene.Child, childItem);
+            child.Values.Clear();
+            s.Front.Values.Clear();
+
+            s.Scene.Down(60, 60);
+            Assert.AreEqual(0, s.Front.Values.Count + child.Values.Count, "Nothing is written at the press.");
+
+            Assert.IsTrue(s.Scene.Up(60, 60));
+            Assert.IsTrue(s.Front.Value);
+            Assert.IsFalse(child.Value);
+        }
+
+        /// <summary>
+        /// The same press, dragged past the threshold: a marquee from the press point, decided against the selection before the press,
+        /// whether the parent's bounds cover the press or not.
+        /// </summary>
+        [TestMethod]
+        [DataRow(false, DisplayName = "parent unselected")]
+        [DataRow(true, DisplayName = "parent selected, so the bounds cover the press")]
+        public void NestedItem_ShiftDragOnTheParentBody_DrawsAMarquee_AgainstTheSelectionBeforeThePress(bool parentSelected)
+        {
+            using var s = new Selection();
+            using var child = new Recorder<bool>(true);
+            var childItem = new SelectableBehavior(null!);
+            childItem.SetIsSelected(child.Channel);
+            s.Scene.Attach(s.Scene.Child, childItem);
+            s.Front.Channel.Value = parentSelected;
+            s.Scene.Frame();
+            child.Values.Clear();
+            s.Front.Values.Clear();
+
+            s.Scene.Down(60, 60, MouseButtons.Left, Keys.Shift);
+            s.Scene.Move(62, 61, Keys.Shift);
+            Assert.AreEqual(0, s.Marquee.Values.Count, "Within the threshold.");
+
+            s.Scene.Move(25, 25, Keys.Shift);
+            Assert.AreEqual(new RectangleF(25, 25, 35, 35), s.Marquee.Value.Value);
+            Assert.AreEqual(0, s.Front.Values.Count + child.Values.Count, "Shift keeps the selection the press found.");
+
+            Assert.IsTrue(s.Scene.Up(25, 25, MouseButtons.Left, Keys.Shift));
+            Assert.IsFalse(s.Marquee.Value.HasValue);
+            Assert.IsTrue(child.Value);
+            Assert.AreEqual(parentSelected, s.Front.Value);
         }
 
         [TestMethod]

@@ -61,7 +61,7 @@ namespace VL.Fu.Behaviors
     /// </para>
     /// <para>
     /// A patched item takes part like <see cref="SelectableBehavior"/>: it checks <see cref="Concerns"/> with its node, calls <see cref="Offer"/>
-    /// with its selected channel and kind for <see cref="SelectionAction.CollectItems"/>, and calls <see cref="IncludeBounds"/> for
+    /// with its selected channel and kind for <see cref="SelectionAction.CollectItems"/>, and calls <see cref="IncludeBounds(RectangleF)"/> for
     /// <see cref="SelectionAction.CollectBounds"/> while selected.
     /// </para>
     /// </remarks>
@@ -144,6 +144,11 @@ namespace VL.Fu.Behaviors
         internal RectangleF? CollectedBounds => _bounds?.Value;
 
         /// <summary>
+        /// Whether a selected item that included its bounds follows a group move, so a drag inside the bounds has something to move.
+        /// </summary>
+        internal bool CollectedMovable => _bounds?.Movable ?? false;
+
+        /// <summary>
         /// The items that offered themselves, in the order they did: front-most first, children before their parents.
         /// Empty for every action but <see cref="SelectionAction.CollectItems"/>.
         /// </summary>
@@ -183,7 +188,15 @@ namespace VL.Fu.Behaviors
         /// Adds <paramref name="bounds"/>, in the space <see cref="TryGetItemBounds"/> uses, to the selection bounds the provider collects.
         /// Only <see cref="SelectionAction.CollectBounds"/> collects; for the other actions, and for bounds that aren't finite, it does nothing.
         /// </summary>
-        public void IncludeBounds(RectangleF bounds) => _bounds?.Include(bounds);
+        /// <remarks>
+        /// The item counts as one that follows a group move, so a drag inside the bounds moves the selection rather than drawing a marquee.
+        /// </remarks>
+        public void IncludeBounds(RectangleF bounds) => _bounds?.Include(bounds, movable: true);
+
+        /// <summary>
+        /// Adds <paramref name="bounds"/> like <see cref="IncludeBounds(RectangleF)"/>, saying whether the item follows a group move.
+        /// </summary>
+        internal void IncludeBounds(RectangleF bounds, bool movable) => _bounds?.Include(bounds, movable);
 
         /// <summary>
         /// Offers the node receiving this notification as an item of the provider, with the channel that holds whether it is selected
@@ -236,11 +249,15 @@ namespace VL.Fu.Behaviors
         private sealed class BoundsAccumulator
         {
             private RectangleF? _value;
+            private bool _movable;
 
             public RectangleF? Value => _value;
 
-            public void Include(RectangleF bounds)
+            public bool Movable => _movable;
+
+            public void Include(RectangleF bounds, bool movable)
             {
+                _movable |= movable;
                 if (
                     !float.IsFinite(bounds.X)
                     || !float.IsFinite(bounds.Y)

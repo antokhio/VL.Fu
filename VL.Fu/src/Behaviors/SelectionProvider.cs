@@ -44,7 +44,9 @@ namespace VL.Fu.Behaviors
     /// Items of a nested provider stay out of it.
     /// </para>
     /// <para>
-    /// A drag on the background that starts outside <see cref="SelectionBounds"/> draws a marquee. It asks for the pointer when
+    /// A drag on the background that starts outside <see cref="SelectionBounds"/> draws a marquee, and so does one that starts on an item
+    /// nothing on which drags with that button (see <see cref="SelectableBehavior"/>); a deeper drag that asks for the pointer
+    /// at the same move wins. It asks for the pointer when
     /// it passes the threshold and, once granted, writes <see cref="MarqueeRect"/>. While it is drawn, the outermost items it fully
     /// contains are selected: an item inside it hides the items below it that are inside too, in every mode. Shift adds them, Ctrl
     /// flips them, and neither deselects anything else. Each move decides against the selection the marquee started from and writes
@@ -59,7 +61,8 @@ namespace VL.Fu.Behaviors
     /// <para>
     /// A drag on the background that starts inside <see cref="SelectionBounds"/> moves the selected items together instead, with the same
     /// buttons, in both modes and whether the marquee is on or not. The items follow through their <see cref="MovableBehavior"/> or
-    /// <see cref="TransformableBehavior"/>, see <see cref="GroupTransaction"/>. Dragging a selected item moves the group the same way.
+    /// <see cref="TransformableBehavior"/>, see <see cref="GroupTransaction"/>. When no selected item has one, there is nothing to move,
+    /// and the drag draws a marquee like one outside. Dragging a selected item moves the group the same way.
     /// </para>
     /// <para>
     /// Every group move, whoever drives it, is bracketed once here by <see cref="IsManipulating"/>, <see cref="OnManipulationStart"/>,
@@ -101,6 +104,7 @@ namespace VL.Fu.Behaviors
         private Vector2 _lastInWindow = Vector2.Zero;
         private INotification? _itemPress = null;
         private int _itemPressPointerId = 0;
+        private bool _itemPressMarquee = false;
 
         private bool _groupDrag = false;
         private Vector2 _pressInWindow = Vector2.Zero;
@@ -333,16 +337,18 @@ namespace VL.Fu.Behaviors
                 return false;
 
             var isDown = sample.Kind == PointerSampleKind.Down;
-            if (isDown && TakeItemPress(in sample))
+            var marqueeFromItem = false;
+            var itemPress = isDown && TakeItemPress(in sample, out marqueeFromItem);
+            if (itemPress && !marqueeFromItem)
                 return false;
 
             // While a group moves, the bounds written are the predicted ones; the measured ones are a step behind.
-            var bounds = RefreshBounds(notification, write: _predicted is null);
+            var bounds = RefreshBounds(notification, write: _predicted is null, out var movable);
             _lastInWindow = sample.PositionInWindow;
             _lastModifiers = sample.Modifiers;
 
-            var click = _click.Process(in sample);
-            if (click.Phase == ClickPhase.Clicked)
+            // An item's press ends in the item's click, not in one on the background.
+            if (!itemPress && _click.Process(in sample).Phase == ClickPhase.Clicked)
             {
                 notification.Dispatch(
                     new SelectionNotification(this, SelectionAction.Clear, null, default, null, sample.Modifiers)
@@ -352,8 +358,9 @@ namespace VL.Fu.Behaviors
 
             if (isDown && _drag.Current.Phase == DragPhase.Idle)
             {
-                // Whether the drag moves the selection or draws a marquee is decided at the press.
-                _groupDrag = IsInside(in sample, bounds);
+                // Whether the drag moves the selection or draws a marquee is decided at the press. A drag that would move
+                // nothing draws a marquee: one from an item that doesn't drag, or one inside bounds no selected item follows.
+                _groupDrag = !itemPress && movable && IsInside(in sample, bounds);
                 if (!_groupDrag && !CanStartMarquee(in sample))
                     return false;
             }
@@ -486,14 +493,35 @@ namespace VL.Fu.Behaviors
             && InteractionPass.Current?.Dispatcher.Claims.ClaimOf(transaction.PointerId)?.HasMember(transaction.Driver) == true;
 
         /// <summary>
-        /// An item of this provider was pressed in the running delivery.
-        /// and must start neither a click nor a marquee on the background.
+        /// An item of this provider was pressed in the running delivery, so the press starts no click on the background.
+        /// With <paramref name="marquee"/>, nothing on the item drags with the pressed button, and a drag draws a marquee from the press;
+        /// otherwise the press starts no marquee either.
         /// </summary>
-        internal void NoteItemPress(int pointerId)
+        internal void NoteItemPress(int pointerId, bool marquee)
         {
             _itemPress = InteractionPass.Current?.Notification;
             _itemPressPointerId = pointerId;
+            _itemPressMarquee = marquee;
         }
+
+        /// <summary>
+        /// Whether a press with <paramref name="button"/> may draw a marquee: it is on, in <see cref="SelectionMode.Multi"/>, with that
+        /// button, and no marquee is being drawn.
+        /// </summary>
+        internal bool CanMarqueeFrom(MouseButtons button) =>
+            _marqueeEnabled
+            && _mode == SelectionMode.Multi
+            && (button & _drag.Buttons) != 0
+            && _drag.Current.Phase == DragPhase.Idle;
+
+        /// <summary>
+        /// Whether an item of this provider already took the press of <paramref name="pointerId"/> in the running delivery.
+        /// The press bubbles from the deepest node, so that item is inside any item asking now.
+        /// </summary>
+        internal bool HasItemPress(int pointerId) =>
+            _itemPress is not null
+            && pointerId == _itemPressPointerId
+            && ReferenceEquals(_itemPress, InteractionPass.Current?.Notification);
 
         /// <summary>
         /// Sends <paramref name="action"/> about <paramref name="target"/> into the subtree of <paramref name="providerNode"/>,
@@ -541,12 +569,14 @@ namespace VL.Fu.Behaviors
         }
 
         /// <summary>
-        /// Whether this press is the one an item noted. Any press consumes the note, so one the provider never saw doesn't linger.
+        /// Whether this press is the one an item noted, and with <paramref name="marquee"/> whether a drag from it draws a marquee.
+        /// Any press consumes the note, so one the provider never saw doesn't linger.
         /// </summary>
-        private bool TakeItemPress(in PointerSample sample)
+        private bool TakeItemPress(in PointerSample sample, out bool marquee)
         {
             var itemPress = _itemPress;
             _itemPress = null;
+            marquee = _itemPressMarquee;
             return itemPress is not null
                 && sample.PointerId == _itemPressPointerId
                 && ReferenceEquals(itemPress, InteractionPass.Current?.Notification);
@@ -604,8 +634,16 @@ namespace VL.Fu.Behaviors
         /// <see cref="SelectionBounds"/>. Returns them for the press to test. While the content doesn't show the view a canvas
         /// wrote yet, they are asked for in the content's space and mapped through that view.
         /// </summary>
-        private RectangleF? RefreshBounds(INotification notification, bool write = true)
+        private RectangleF? RefreshBounds(INotification notification, bool write = true) =>
+            RefreshBounds(notification, write, out _);
+
+        /// <summary>
+        /// Like <see cref="RefreshBounds(INotification, bool)"/>, and <paramref name="movable"/> tells whether a selected item follows
+        /// a group move.
+        /// </summary>
+        private RectangleF? RefreshBounds(INotification notification, bool write, out bool movable)
         {
+            movable = false;
             if (InteractionPass.Current is not { IsQuery: false })
                 return null;
 
@@ -614,7 +652,7 @@ namespace VL.Fu.Behaviors
             {
                 if (TryGetViewMapping(node, out var contentToNode, out var nodeToContent))
                 {
-                    var inContent = CollectBounds(notification, nodeToContent.PreConcat(windowToNode));
+                    var inContent = CollectBounds(notification, nodeToContent.PreConcat(windowToNode), out movable);
                     if (inContent is { } c)
                     {
                         var mapped = contentToNode.MapRect(SKRect.Create(c.X, c.Y, c.Width, c.Height));
@@ -623,7 +661,7 @@ namespace VL.Fu.Behaviors
                 }
                 else
                 {
-                    bounds = CollectBounds(notification, windowToNode);
+                    bounds = CollectBounds(notification, windowToNode, out movable);
                 }
             }
 
@@ -633,11 +671,12 @@ namespace VL.Fu.Behaviors
             return bounds;
         }
 
-        private RectangleF? CollectBounds(INotification via, SKMatrix windowToBounds)
+        private RectangleF? CollectBounds(INotification via, SKMatrix windowToBounds, out bool movable)
         {
             var modifiers = (via as NotificationBase)?.ModifierKeys ?? Keys.None;
             var query = new SelectionNotification(this, SelectionAction.CollectBounds, null, default, windowToBounds, modifiers);
             via.Query(query);
+            movable = query.CollectedMovable;
             return query.CollectedBounds;
         }
 
