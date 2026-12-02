@@ -10,6 +10,8 @@
 
         public const int HitTest = 20;
 
+        public const int AreaTest = 21;
+
         public const int Behavior = 25;
 
         public const int BehaviorEvent = 30;

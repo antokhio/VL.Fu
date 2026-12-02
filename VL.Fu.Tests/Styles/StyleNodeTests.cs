@@ -177,6 +177,7 @@ namespace VL.Fu.Tests.Styles
             Assert.IsNull(new SetDirectionNode(null!).Output);
             Assert.IsNull(new SetBoxSizingNode(null!).Output);
             Assert.IsNull(new SetHitTestNode(null!).Output);
+            Assert.IsNull(new SetAreaTestNode(null!).Output);
             Assert.AreEqual(new WidthStyle(S(), YGValue.Auto), new SetWidthAutoNode(null!).Output);
             Assert.AreEqual(new HeightStyle(S(), YGValue.Auto), new SetHeightAutoNode(null!).Output);
             Assert.AreEqual(new SizeStyle(S(), YGValue.Auto, YGValue.Auto), new SetSizeAutoNode(null!).Output);
@@ -786,6 +787,68 @@ namespace VL.Fu.Tests.Styles
             hitTest.SetHitTest(new RectShape(Inflate: 2));
             Assert.AreNotSame(output, hitTest.Output, "Another instance replaces it, though it is equal by value.");
             Assert.AreNotEqual(output, hitTest.Output);
+        }
+
+        [TestMethod]
+        public void SetAreaTest_WritesValue()
+        {
+            using var node = new Node();
+            var shape = new OutlineShape(Thickness: 3);
+            var areaTest = new SetAreaTestNode(null!);
+            areaTest.SetAreaTest(shape);
+
+            node.SetStyle(areaTest.Output);
+
+            Assert.AreSame(shape, node.AreaTest);
+            Assert.IsNull(node.HitTest);
+        }
+
+        [TestMethod]
+        public void SetAreaTest_Null_PassesInputThrough()
+        {
+            var ten = Width(10).Output;
+            var areaTest = new SetAreaTestNode(null!);
+            areaTest.SetInput(S(ten));
+
+            areaTest.SetAreaTest(null);
+
+            Assert.AreSame(ten, areaTest.Output);
+        }
+
+        [TestMethod]
+        public void SetAreaTest_ComparesByReference()
+        {
+            var first = new RectShape(Inflate: 2);
+            var areaTest = new SetAreaTestNode(null!);
+            areaTest.SetAreaTest(first);
+            var output = areaTest.Output;
+
+            areaTest.SetAreaTest(first);
+            Assert.AreSame(output, areaTest.Output, "The same instance keeps the output.");
+
+            areaTest.SetAreaTest(new RectShape(Inflate: 2));
+            Assert.AreNotSame(output, areaTest.Output, "Another instance replaces it, though it is equal by value.");
+            Assert.AreNotEqual(output, areaTest.Output);
+        }
+
+        /// <summary>
+        /// A shape node's output connects to both setters, as one shape in a patch.
+        /// </summary>
+        [TestMethod]
+        public void SetHitTestAndSetAreaTest_OneShapeNodeFeedsBoth()
+        {
+            using var node = new Node();
+            var shape = new VL.Fu.Shapes.OutlineShapeNode(null!).Output;
+            var hitTest = new SetHitTestNode(null!);
+            hitTest.SetHitTest(shape);
+            var areaTest = new SetAreaTestNode(null!);
+            areaTest.SetInput(S(hitTest.Output));
+            areaTest.SetAreaTest(shape);
+
+            node.SetStyle(areaTest.Output);
+
+            Assert.AreSame(shape, node.HitTest);
+            Assert.AreSame(shape, node.AreaTest);
         }
 
         [TestMethod]

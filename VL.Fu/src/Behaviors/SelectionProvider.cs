@@ -117,6 +117,7 @@ namespace VL.Fu.Behaviors
         private readonly List<BaselineEntry> _baseline = new();
         private readonly Dictionary<(object Node, object? Channel), int> _baselineIndex = new(ItemKeyComparer.Instance);
         private bool _warnedInvalidBounds = false;
+        private bool _warnedInvalidItemBounds = false;
 
         private GroupTransaction? _predicted = null;
         private RectangleF _boundsAtStart;
@@ -621,13 +622,16 @@ namespace VL.Fu.Behaviors
         }
 
         /// <summary>
-        /// Asks the items through <paramref name="via"/> for their channels, with their bounds in this node's space.
+        /// Asks the items through <paramref name="via"/> for their channels, with their areas in this node's space.
         /// </summary>
         private IReadOnlyList<SelectionItem> CollectItems(INotification via, Keys modifiers)
         {
             var windowToNode = (via.Sender as FuNotificationSender)?.WindowToNodeMatrix;
             var query = new SelectionNotification(this, SelectionAction.CollectItems, null, default, windowToNode, modifiers);
             via.Query(query);
+            if (WarnAboutInvalidBounds(query.CollectedInvalid, ref _warnedInvalidItemBounds))
+                InvalidItemBoundsWarnings++;
+
             return query.CollectedItems;
         }
 
@@ -678,7 +682,9 @@ namespace VL.Fu.Behaviors
             var modifiers = (via as NotificationBase)?.ModifierKeys ?? Keys.None;
             var query = new SelectionNotification(this, SelectionAction.CollectBounds, null, default, windowToBounds, modifiers);
             via.Query(query);
-            WarnAboutInvalidBounds(query.CollectedInvalid);
+            if (WarnAboutInvalidBounds(query.CollectedInvalid, ref _warnedInvalidBounds))
+                InvalidBoundsWarnings++;
+
             movable = query.CollectedMovable;
             return query.CollectedBounds;
         }
@@ -690,23 +696,34 @@ namespace VL.Fu.Behaviors
         internal int InvalidBoundsWarnings { get; private set; }
 
         /// <summary>
-        /// Warns once about dropped bounds, then stays quiet until a whole collection without any re-arms it: bounds are
-        /// collected every frame, and a valid item in the same collection doesn't mean the invalid one was fixed.
+        /// How often the provider warned that an item offered an area that isn't finite or has a negative size, like
+        /// <see cref="InvalidBoundsWarnings"/> for the items a click or a marquee collects.
         /// </summary>
-        private void WarnAboutInvalidBounds(bool invalid)
+        internal int InvalidItemBoundsWarnings { get; private set; }
+
+        /// <summary>
+        /// Warns once about dropped bounds, then stays quiet until a whole collection of the same path without any re-arms
+        /// <paramref name="warned"/>. Returns whether it warned.
+        /// </summary>
+        /// <remarks>
+        /// Bounds are collected every frame and items on every marquee update, and a valid item in the same collection doesn't
+        /// mean the invalid one was fixed. Each path has its own flag, so a clean bounds pass can't re-arm a warning the marquee
+        /// keeps raising, for an item that isn't selected and so includes no bounds.
+        /// </remarks>
+        private bool WarnAboutInvalidBounds(bool invalid, ref bool warned)
         {
             if (!invalid)
             {
-                _warnedInvalidBounds = false;
-                return;
+                warned = false;
+                return false;
             }
 
-            if (_warnedInvalidBounds)
-                return;
+            if (warned)
+                return false;
 
-            _warnedInvalidBounds = true;
-            InvalidBoundsWarnings++;
+            warned = true;
             this.LogWarning("An item included selection bounds that aren't finite or have a negative size. They are ignored.");
+            return true;
         }
 
         private void WriteBounds(RectangleF? bounds) =>

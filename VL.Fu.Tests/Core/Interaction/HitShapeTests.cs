@@ -1,4 +1,6 @@
+using SkiaSharp;
 using Stride.Core.Mathematics;
+using VL.Fu.Core.Extensions;
 using VL.Fu.Core.Interaction;
 
 namespace VL.Fu.Tests.Core.Interaction
@@ -111,6 +113,71 @@ namespace VL.Fu.Tests.Core.Interaction
             Assert.IsTrue(shape.HitTest(layout, new Vector2(9, 0)));
             Assert.IsFalse(shape.HitTest(layout, new Vector2(0, 0)));
             Assert.IsFalse(shape.HitTest(layout, new Vector2(10, 0)));
+        }
+
+        private static RectangleF? Bounds(IAreaTest shape, Matrix localToTarget, RectangleF? layout = null)
+        {
+            var bounds = shape.GetBounds(layout ?? Box, localToTarget);
+            return bounds.HasValue ? bounds.Value : null;
+        }
+
+        [TestMethod]
+        public void GetBounds_AtIdentity_IsTheShapesRectangle()
+        {
+            Assert.AreEqual(Box, Bounds(new RectShape(), Matrix.Identity));
+            Assert.AreEqual(new RectangleF(-5, -5, 110, 60), Bounds(new RectShape(Inflate: 5), Matrix.Identity));
+            Assert.AreEqual(new RectangleF(10, 10, 20, 20), Bounds(new RectShape(new RectangleF(10, 10, 20, 20)), Matrix.Identity));
+            Assert.AreEqual(Box, Bounds(new OutlineShape(Thickness: 4), Matrix.Identity), "The hole doesn't matter.");
+            Assert.AreEqual(Box, Bounds(new OutlineShape(Thickness: 40), Matrix.Identity));
+        }
+
+        /// <summary>
+        /// Turned by 90° and moved by (200, 0), the 100 × 50 box covers (150, 0)–(200, 100).
+        /// </summary>
+        [TestMethod]
+        public void GetBounds_UnderARotation_AreTheBoundsOfTheMappedCorners()
+        {
+            var matrix = SKMatrix.CreateRotationDegrees(90).PostConcat(SKMatrix.CreateTranslation(200, 0)).ToMatrix();
+
+            foreach (var shape in new IAreaTest[] { new RectShape(), new OutlineShape(Thickness: 4) })
+            {
+                var bounds = Bounds(shape, matrix)!.Value;
+                Assert.AreEqual(150, bounds.X, 1e-3f);
+                Assert.AreEqual(0, bounds.Y, 1e-3f);
+                Assert.AreEqual(50, bounds.Width, 1e-3f);
+                Assert.AreEqual(100, bounds.Height, 1e-3f);
+            }
+        }
+
+        [TestMethod]
+        public void GetBounds_Area_OnAZeroSizedLayout_IsTheArea()
+        {
+            var layout = new RectangleF(0, 0, 0, 0);
+            var area = new RectangleF(-5, -5, 10, 10);
+            var moved = Matrix.Translation(30, 30, 0);
+
+            Assert.AreEqual(new RectangleF(25, 25, 10, 10), Bounds(new RectShape(area), moved, layout));
+            Assert.AreEqual(new RectangleF(25, 25, 10, 10), Bounds(new OutlineShape(area, 2), moved, layout));
+            Assert.IsNull(Bounds(new RectShape(), moved, layout), "The zero-sized box has no area.");
+            Assert.IsNull(Bounds(new OutlineShape(), moved, layout));
+        }
+
+        [TestMethod]
+        public void GetBounds_OfAShapeThatHitsNothing_IsEmpty()
+        {
+            Assert.IsNull(Bounds(new EmptyShape(), Matrix.Identity));
+            Assert.IsNull(Bounds(new OutlineShape(Thickness: 0), Matrix.Identity));
+            Assert.IsNull(Bounds(new RectShape(Inflate: -25), Matrix.Identity), "The 50 high box shrunk to zero.");
+            Assert.IsNull(Bounds(new RectShape(Inflate: -60), Matrix.Identity));
+        }
+
+        [TestMethod]
+        public void GetBounds_NaN_GivesBoundsThatArentFinite()
+        {
+            var bounds = Bounds(new RectShape(Inflate: float.NaN), Matrix.Identity);
+
+            Assert.IsTrue(bounds.HasValue);
+            Assert.IsFalse(float.IsFinite(bounds.Value.X) && float.IsFinite(bounds.Value.Width));
         }
     }
 }

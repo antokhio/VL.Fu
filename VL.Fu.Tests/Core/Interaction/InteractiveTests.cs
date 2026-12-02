@@ -173,6 +173,88 @@ namespace VL.Fu.Tests.Core.Interaction
             Assert.AreEqual(1, node.Warnings.Count);
         }
 
+        private static IStyle AreaTestStyleOf(IAreaTest areaTest, params IStyle[] inputs) => new AreaTestStyle(inputs, areaTest);
+
+        [TestMethod]
+        public void AreaTest_DefaultsToNull()
+        {
+            using var node = new Node();
+
+            Assert.IsNull(node.AreaTest);
+        }
+
+        [TestMethod]
+        public void SetAreaTest_StoresValue()
+        {
+            using var node = new Node();
+            var shape = new EmptyShape();
+
+            node.SetAreaTest(shape);
+
+            Assert.AreSame(shape, node.AreaTest);
+        }
+
+        [TestMethod]
+        public void Style_CommitsAreaTest_KeepsADirectValueUntilItChanges_AndRemovedReturnsToNull()
+        {
+            using var node = new Node();
+            var styled = new OutlineShape(Thickness: 4);
+            var direct = new EmptyShape();
+
+            node.SetStyle(AreaTestStyleOf(styled));
+            Assert.AreSame(styled, node.AreaTest);
+
+            node.SetAreaTest(direct);
+            node.SetStyle(AreaTestStyleOf(styled));
+            Assert.AreSame(direct, node.AreaTest, "The pass styled the same instance, so the direct value holds.");
+
+            node.SetStyle(null);
+            Assert.IsNull(node.AreaTest);
+        }
+
+        [TestMethod]
+        public void Style_ComparesAreaTestByReference()
+        {
+            using var node = new Node();
+            var first = new RectShape(Inflate: 2);
+            var second = new RectShape(Inflate: 2);
+
+            node.SetStyle(AreaTestStyleOf(first));
+            node.SetAreaTest(null);
+            node.SetStyle(AreaTestStyleOf(second));
+
+            Assert.AreSame(second, node.AreaTest, "Another instance commits, though it is equal by value.");
+            Assert.AreNotEqual(AreaTestStyleOf(first), AreaTestStyleOf(second));
+            Assert.AreEqual(AreaTestStyleOf(first), AreaTestStyleOf(first));
+        }
+
+        [TestMethod]
+        public void AreaTestStyle_WithoutATest_IsSkipped_AndTheEarlierValueHolds()
+        {
+            using var node = new Node();
+            var earlier = new EmptyShape();
+
+            node.SetStyle(new AreaTestStyle(new IStyle[] { AreaTestStyleOf(earlier) }, null!));
+
+            Assert.AreSame(earlier, node.AreaTest);
+            Assert.AreEqual(1, node.Warnings.Count);
+        }
+
+        [TestMethod]
+        public void Style_OneShapeForBothTests_RemovingTheAreaTestKeepsTheHitTest()
+        {
+            using var node = new Node();
+            var shape = new OutlineShape(Thickness: 4);
+
+            node.SetStyle(AreaTestStyleOf(shape, HitTestStyleOf(shape)));
+            Assert.AreSame(shape, node.HitTest);
+            Assert.AreSame(shape, node.AreaTest);
+
+            node.SetStyle(HitTestStyleOf(shape));
+            Assert.AreSame(shape, node.HitTest);
+            Assert.IsNull(node.AreaTest);
+        }
+
         [TestMethod]
         public void Behaviors_DefaultToEmpty()
         {

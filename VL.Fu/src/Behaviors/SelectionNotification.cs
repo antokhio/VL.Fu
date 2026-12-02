@@ -1,5 +1,6 @@
 using SkiaSharp;
 using Stride.Core.Mathematics;
+using VL.Fu.Core.Extensions;
 using VL.Fu.Core.Interaction;
 using VL.Lib.IO;
 using VL.Lib.IO.Notifications;
@@ -61,8 +62,8 @@ namespace VL.Fu.Behaviors
     /// </para>
     /// <para>
     /// A patched item takes part like <see cref="SelectableBehavior"/>: it checks <see cref="Concerns"/> with its node, calls <see cref="Offer"/>
-    /// with its selected channel and kind for <see cref="SelectionAction.CollectItems"/>, and calls <see cref="IncludeBounds(RectangleF, bool)"/> for
-    /// <see cref="SelectionAction.CollectBounds"/> while selected.
+    /// with its selected channel and kind for <see cref="SelectionAction.CollectItems"/>, and calls <see cref="IncludeBounds(RectangleF, bool)"/>
+    /// with <see cref="TryGetItemArea"/> for <see cref="SelectionAction.CollectBounds"/> while selected.
     /// </para>
     /// </remarks>
     public sealed class SelectionNotification : NotificationBase
@@ -73,7 +74,7 @@ namespace VL.Fu.Behaviors
         private readonly RectangleF _area;
         private readonly SKMatrix? _windowToProvider;
         private readonly BoundsAccumulator? _bounds;
-        private readonly List<SelectionItem>? _items;
+        private readonly ItemAccumulator? _items;
 
         /// <param name="provider">The provider that sends it.</param>
         /// <param name="action">What the items do.</param>
@@ -96,7 +97,7 @@ namespace VL.Fu.Behaviors
                 area,
                 windowToProvider,
                 action == SelectionAction.CollectBounds ? new BoundsAccumulator() : null,
-                action == SelectionAction.CollectItems ? new List<SelectionItem>() : null,
+                action == SelectionAction.CollectItems ? new ItemAccumulator() : null,
                 modifierKeys,
                 provider
             ) { }
@@ -108,7 +109,7 @@ namespace VL.Fu.Behaviors
             RectangleF area,
             SKMatrix? windowToProvider,
             BoundsAccumulator? bounds,
-            List<SelectionItem>? items,
+            ItemAccumulator? items,
             Keys modifierKeys,
             object sender
         )
@@ -149,16 +150,16 @@ namespace VL.Fu.Behaviors
         internal bool CollectedMovable => _bounds?.Movable ?? false;
 
         /// <summary>
-        /// Whether an item included bounds that aren't finite or have a negative size, which were dropped.
+        /// Whether an item included or offered bounds that aren't finite or have a negative size, which were dropped.
         /// </summary>
-        internal bool CollectedInvalid => _bounds?.Invalid ?? false;
+        internal bool CollectedInvalid => _bounds?.Invalid ?? _items?.Invalid ?? false;
 
         /// <summary>
         /// The items that offered themselves, in the order they did: front-most first, children before their parents.
         /// Empty for every action but <see cref="SelectionAction.CollectItems"/>.
         /// </summary>
         internal IReadOnlyList<SelectionItem> CollectedItems =>
-            _items ?? (IReadOnlyList<SelectionItem>)Array.Empty<SelectionItem>();
+            _items?.Items ?? (IReadOnlyList<SelectionItem>)Array.Empty<SelectionItem>();
 
         /// <summary>
         /// Whether <see cref="Provider"/> is the nearest provider above <paramref name="item"/>, so the item should act on this notification.
@@ -191,19 +192,65 @@ namespace VL.Fu.Behaviors
         public bool TryGetItemBounds(RectangleF localBounds, out RectangleF bounds)
         {
             bounds = default;
+            if (!IsValid(localBounds) || !TryGetItemToProvider(out var itemToProvider))
+                return false;
+
+            var mapped = itemToProvider.MapRect(
+                SKRect.Create(localBounds.X, localBounds.Y, localBounds.Width, localBounds.Height)
+            );
+            bounds = new RectangleF(mapped.Left, mapped.Top, mapped.Width, mapped.Height);
+            return true;
+        }
+
+        /// <summary>
+        /// The bounds a selection measures the node receiving this notification by, in the space
+        /// <see cref="TryGetItemBounds(out RectangleF)"/> uses: what the node's <see cref="IInteractive.AreaTest"/> gives
+        /// for its <c>Layout</c> and the mapping into that space, or the node's box without one.
+        /// <see cref="Offer"/> measures items by it, and an item includes it as its selection bounds.
+        /// </summary>
+        /// <remarks>
+        /// False while the node or that space is scaled to zero, and when the area test gives no bounds: then a marquee never selects
+        /// the item and it adds nothing to the selection bounds. Bounds that aren't finite or have a negative size are dropped
+        /// too, and the provider warns about them.
+        /// </remarks>
+        public bool TryGetItemArea(out RectangleF bounds)
+        {
+            bounds = default;
+            if (Sender is not FuNotificationSender { Node: var node })
+                return false;
+
+            if (node.AreaTest is not { } areaTest)
+                return TryGetItemBounds(out bounds);
+
+            if (!TryGetItemToProvider(out var itemToProvider))
+                return false;
+
+            var area = areaTest.GetBounds(node.Layout, itemToProvider.ToMatrix());
+            if (!area.HasValue)
+                return false;
+
+            if (!IsValid(area.Value))
+            {
+                _bounds?.MarkInvalid();
+                _items?.MarkInvalid();
+                return false;
+            }
+
+            bounds = area.Value;
+            return true;
+        }
+
+        private bool TryGetItemToProvider(out SKMatrix itemToProvider)
+        {
+            itemToProvider = default;
             if (
-                !IsValid(localBounds)
-                || Sender is not FuNotificationSender { WindowToNodeMatrix: { } windowToItem }
+                Sender is not FuNotificationSender { WindowToNodeMatrix: { } windowToItem }
                 || _windowToProvider is not { } windowToProvider
                 || !windowToItem.TryInvert(out var itemToWindow)
             )
                 return false;
 
-            var itemToProvider = itemToWindow.PostConcat(windowToProvider);
-            var mapped = itemToProvider.MapRect(
-                SKRect.Create(localBounds.X, localBounds.Y, localBounds.Width, localBounds.Height)
-            );
-            bounds = new RectangleF(mapped.Left, mapped.Top, mapped.Width, mapped.Height);
+            itemToProvider = itemToWindow.PostConcat(windowToProvider);
             return true;
         }
 
@@ -227,6 +274,7 @@ namespace VL.Fu.Behaviors
         /// <remarks>
         /// A second offer of the same node with the same channel doesn't add an item: the item keeps the first offer's place and
         /// takes the later offer's kind. With another channel it is an item of its own (task 17 D3).
+        /// A marquee measures the item by <see cref="TryGetItemArea"/>; without bounds it never selects it, while a click still can.
         /// </remarks>
         public void Offer(IChannel<bool>? isSelected, object? kind = null)
         {
@@ -237,20 +285,20 @@ namespace VL.Fu.Behaviors
             )
                 return;
 
+            var items = _items.Items;
+
             // A node offers after its children, all at once, so its earlier items are at the end.
-            for (var i = _items.Count - 1; i >= 0 && ReferenceEquals(_items[i].Node, node); i--)
+            for (var i = items.Count - 1; i >= 0 && ReferenceEquals(items[i].Node, node); i--)
             {
-                if (ReferenceEquals(_items[i].IsSelected, isSelected))
+                if (ReferenceEquals(items[i].IsSelected, isSelected))
                 {
-                    _items[i] = _items[i] with { Kind = kind };
+                    items[i] = items[i] with { Kind = kind };
                     return;
                 }
             }
 
-            RectangleF? bounds = TryGetItemBounds(out var b) ? b : null;
-            _items.Add(
-                new SelectionItem(node, isSelected, isSelected?.Value ?? false, bounds, kind)
-            );
+            RectangleF? bounds = TryGetItemArea(out var b) ? b : null;
+            items.Add(new SelectionItem(node, isSelected, isSelected?.Value ?? false, bounds, kind));
         }
 
         private static bool IsValid(RectangleF bounds) =>
@@ -300,6 +348,8 @@ namespace VL.Fu.Behaviors
 
             public bool Invalid => _invalid;
 
+            public void MarkInvalid() => _invalid = true;
+
             public void Include(RectangleF bounds, bool movable)
             {
                 if (!IsValid(bounds))
@@ -322,6 +372,20 @@ namespace VL.Fu.Behaviors
                 var bottom = MathF.Max(current.Bottom, bounds.Bottom);
                 _value = new RectangleF(left, top, right - left, bottom - top);
             }
+        }
+
+        /// <summary>
+        /// Shared by every copy <see cref="WithSender"/> makes, so the provider reads every offer.
+        /// </summary>
+        private sealed class ItemAccumulator
+        {
+            private bool _invalid;
+
+            public List<SelectionItem> Items { get; } = new();
+
+            public bool Invalid => _invalid;
+
+            public void MarkInvalid() => _invalid = true;
         }
     }
 }

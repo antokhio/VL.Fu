@@ -250,7 +250,7 @@ namespace VL.Fu.Behaviors
                     selection.Offer(_isSelected, _kind);
                     break;
                 case SelectionAction.CollectBounds when Selected:
-                    if (selection.TryGetItemBounds(out var own))
+                    if (selection.TryGetItemArea(out var own))
                         selection.IncludeBounds(own, FollowsGroup(node));
                     break;
             }

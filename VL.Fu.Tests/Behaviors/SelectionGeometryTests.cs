@@ -1,6 +1,7 @@
 using Stride.Core.Mathematics;
 using VL.Core;
 using VL.Fu.Behaviors;
+using VL.Fu.Core.Interaction;
 using VL.Fu.Core.Styles;
 using VL.Lib.IO;
 using VL.Lib.Reactive;
@@ -286,6 +287,37 @@ namespace VL.Fu.Tests.Behaviors
             scene.Frame();
             AssertClose(new RectangleF(45, 50, 5, 10), bounds.Value.Value, "After the patch applied it.");
             Assert.AreEqual(written, bounds.Values.Count, "The bounds don't jump when the view is shown.");
+        }
+
+        /// <summary>
+        /// Back (10–50) with an area grown by 5: the box and a local rectangle are still mapped as they were, while the area is
+        /// 5–55 (task 18b D2).
+        /// </summary>
+        [TestMethod]
+        public void TryGetItemBounds_IgnoresTheAreaTest_TryGetItemAreaUsesIt()
+        {
+            using var g = new Geometry();
+            using var back = new Recorder<bool>(true);
+            RectangleF? box = null, local = null, area = null;
+            g.Scene.Back.SetAreaTest(new RectShape(Inflate: 5));
+            g.Scene.Attach(
+                g.Scene.Back,
+                PatchedItem(
+                    back.Channel,
+                    n =>
+                    {
+                        box = n.TryGetItemBounds(out var b) ? b : null;
+                        local = n.TryGetItemBounds(new RectangleF(0, 0, 10, 10), out var l) ? l : null;
+                        area = n.TryGetItemArea(out var a) ? a : null;
+                    }
+                )
+            );
+
+            g.Scene.Frame();
+
+            Assert.AreEqual(new RectangleF(10, 10, 40, 40), box);
+            Assert.AreEqual(new RectangleF(10, 10, 10, 10), local);
+            Assert.AreEqual(new RectangleF(5, 5, 50, 50), area);
         }
 
         /// <summary>

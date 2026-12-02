@@ -35,11 +35,22 @@ namespace VL.Fu.Core.Interaction
         /// which hits the node's box.
         /// </summary>
         /// <remarks>
-        /// Only the pointer's hit test uses it; a marquee and the selection bounds still measure the box.
+        /// Only the pointer's hit test uses it; a marquee and the selection bounds measure the <see cref="AreaTest"/>, or the box.
         /// Patches set it with the SetHitTest style.
         /// </remarks>
         IHitTest? HitTest { get; }
         void SetHitTest(IHitTest? hitTest);
+
+        /// <summary>
+        /// Gives the bounds a selection measures this node by, for the marquee and the selection bounds alike. Null by default,
+        /// which measures the node's box.
+        /// </summary>
+        /// <remarks>
+        /// The pointer's hit test doesn't use it, and it doesn't make a selection movable.
+        /// Patches set it with the SetAreaTest style.
+        /// </remarks>
+        IAreaTest? AreaTest { get; }
+        void SetAreaTest(IAreaTest? areaTest);
 
         /// <summary>
         /// The behaviors attached to this node, in pin order.
@@ -77,6 +88,10 @@ namespace VL.Fu.Core.Interaction
         private IHitTest? _styledHitTest;
         private IHitTest? _committedHitTest;
 
+        private IAreaTest? _areaTest;
+        private IAreaTest? _styledAreaTest;
+        private IAreaTest? _committedAreaTest;
+
         private Spread<IBehavior> _behaviors = Spread<IBehavior>.Empty;
         private NotificationDispatcher? _dispatcher;
 
@@ -101,6 +116,12 @@ namespace VL.Fu.Core.Interaction
         [Fragment(Order = PinOrder.HitTest)]
         public void SetHitTest([Pin(Visibility = PinVisibility.Optional)] IHitTest? hitTest) =>
             _hitTest = hitTest;
+
+        public IAreaTest? AreaTest => _areaTest;
+
+        [Fragment(Order = PinOrder.AreaTest)]
+        public void SetAreaTest([Pin(Visibility = PinVisibility.Optional)] IAreaTest? areaTest) =>
+            _areaTest = areaTest;
 
         public IReadOnlyList<IBehavior> Behaviors => _behaviors;
 
@@ -239,18 +260,24 @@ namespace VL.Fu.Core.Interaction
         internal void StageHitTest(IHitTest hitTest) => _styledHitTest = hitTest;
 
         /// <summary>
-        /// Starts the styled pointer events from <see cref="PointerEvents.Auto"/> and the styled hit test from null.
+        /// Sets the value the running styling pass commits to <see cref="AreaTest"/>, like <see cref="StageHitTest"/>.
+        /// </summary>
+        internal void StageAreaTest(IAreaTest areaTest) => _styledAreaTest = areaTest;
+
+        /// <summary>
+        /// Starts the styled pointer events from <see cref="PointerEvents.Auto"/>, and the styled hit and area tests from null.
         /// </summary>
         protected override void BeginStyle()
         {
             base.BeginStyle();
             _styledPointerEvents = PointerEvents.Auto;
             _styledHitTest = null;
+            _styledAreaTest = null;
         }
 
         /// <summary>
-        /// Commits the styled pointer events and hit test if they changed since the last pass.
-        /// A hit test is compared by reference, since a patched one doesn't promise value equality.
+        /// Commits the styled pointer events, hit test and area test if they changed since the last pass.
+        /// The tests are compared by reference, since a patched one doesn't promise value equality.
         /// </summary>
         protected override void EndStyle()
         {
@@ -264,6 +291,12 @@ namespace VL.Fu.Core.Interaction
             {
                 _committedHitTest = _styledHitTest;
                 SetHitTest(_committedHitTest);
+            }
+
+            if (!ReferenceEquals(_styledAreaTest, _committedAreaTest))
+            {
+                _committedAreaTest = _styledAreaTest;
+                SetAreaTest(_committedAreaTest);
             }
 
             base.EndStyle();

@@ -26,6 +26,6 @@ The design and the phase plan are in [summary-interaction-v2.md](../summaries/su
 | N16 | Canvas framing: `Frame(rect, padding)`, `Frame(center, zoom)` and `FrameRegion` extension nodes, applied on the next frame; a call cancels gestures | [task-interaction-16-canvas-framing.md](task-interaction-16-canvas-framing.md) | N14 §1 | done |
 | N17 | Selection maintenance: `IncludeBounds(bounds, movable)` finiteness/movable fix, `TryGetItemBounds(localRect, ...)`, single-offer-per-node guard, selection guide sync | [task-interaction-17-selection-maintenance.md](task-interaction-17-selection-maintenance.md) | N10c, N14 | done |
 | N18a | Providable hit test: `IHitTest`, `SetHitTest`, `EmptyShape`, `RectShape`, `OutlineShape`; hollow frames and hit slop, selection unchanged | [task-interaction-18a-hit-test.md](task-interaction-18a-hit-test.md) | none | done |
-| N18b | Providable area test (optional): `IAreaTest.GetBounds`, `SetAreaTest`, one strategy per node for marquee and `SelectionBounds`, contain only | [task-interaction-18b-area-test.md](task-interaction-18b-area-test.md) | N17, N18a | proposed |
+| N18b | Providable area test (optional): `IAreaTest.GetBounds`, `SetAreaTest`, one strategy per node for marquee and `SelectionBounds`, contain only | [task-interaction-18b-area-test.md](task-interaction-18b-area-test.md) | N17, N18a | done |
 
 

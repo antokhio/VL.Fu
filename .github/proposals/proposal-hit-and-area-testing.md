@@ -2,7 +2,7 @@
 
 > Code samples are guidance for the shape of the implementation, not code to copy.
 
-Status: **reviewed**, see §9. Cut into [task-interaction-18a](../tasks/task-interaction-18a-hit-test.md) (hit test, done) and [task-interaction-18b](../tasks/task-interaction-18b-area-test.md) (area test, optional).
+Status: **reviewed**, see §9. Cut into [task-interaction-18a](../tasks/task-interaction-18a-hit-test.md) (hit test, done) and [task-interaction-18b](../tasks/task-interaction-18b-area-test.md) (area test, done).
 Builds on [proposal-interaction-architecture.md](./proposal-interaction-architecture.md) §6.3 ("Optional Pluggable `IHitTest` Strategy") and [summary-interaction-v2.md](../summaries/summary-interaction-v2.md) §2 & §7.1.
 Supersedes §7 (G1–G3) of [fu-selection-instructions.md](../instructions/fu-selection-instructions.md). Minor fixes and documentation sync from that review are split out into [task-interaction-17-selection-maintenance.md](../tasks/task-interaction-17-selection-maintenance.md).
 
@@ -235,9 +235,9 @@ The review overrides §2–§8 where they differ.
 | Q3 | Unchanged: an empty-interior drag moves an already-selected frame that follows a group move; otherwise it draws a marquee. A background click still clears. |
 | Q4 | Contain only. A rectangular marquee contains a shape exactly when it contains the shape's tight bounds, so `IAreaTest` is just `GetBounds`, used by both collection paths. `AreaTestMode` and `TestArea` are deferred until a caller needs intersection, and then come as a second interface, since a new member would break patched implementations. |
 | `TryGetItemBounds` | Keeps N17's meaning, a layout/local-rectangle mapper. The area test gets its own `TryGetItemArea`. |
-| Tight bounds | §3's pending-view argument holds for pan and zoom only: mapping the union of content-space boxes inflates under a rotated view. 18b measures each item in the predicted space instead. |
+| Tight bounds | §3's pending-view argument holds for pan and zoom only: mapping the union of content-space boxes inflates under a rotated view. Deferred from 18b: the pending-view timing is unchanged, and the bounds may be wider for one frame under a rotated view ([pending-view-bounds-issue.md](../issues/pending-view-bounds-issue.md)). |
 | Stroked polygons | Deferred: §5 counts the stroke in bounds but tests only vertices or centerlines, so a marquee could select a stroke it doesn't fully contain. Filled polygons use even-odd, matching LidarKit, with no self-intersection warning. |
 | `FrameShape` | Named `OutlineShape`, since Fu has canvas `Frame` and `FrameRegion` nodes and `FrameNotification`. |
 | Layout | §3's `layout` is `(0, 0, Width, Height)`, the node's own space (`Layoutable.cs:61`), which is what `TryBuildHitPath` already tests. |
 
-Split: **N18a** hit test (needed now), **N18b** area test (optional). Ellipse, diamond and polygon shapes aren't cut yet.
+Split: **N18a** hit test (needed now, done), **N18b** area test (optional, done). Ellipse, diamond and polygon shapes aren't cut yet.
