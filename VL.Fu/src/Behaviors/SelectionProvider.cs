@@ -55,6 +55,11 @@ namespace VL.Fu.Behaviors
     /// selection stays; a cancelled marquee writes back the selection it started from.
     /// </para>
     /// <para>
+    /// A click on the background deselects every item the provider reaches, then fires <see cref="OnSelectionClear"/>, also when
+    /// nothing changed. Items that aren't displayed aren't reached and keep their state, so a host that selects them elsewhere,
+    /// such as in an outliner, clears them from that event. A marquee never fires it.
+    /// </para>
+    /// <para>
     /// The selection holds one <see cref="SelectableBehavior.Kind"/>. A marquee keeps the outermost contained items of the selection's kind,
     /// where items of other kinds hide nothing. If none is contained, a plain marquee keeps the outermost contained items of the kind
     /// of the shallowest of them, front-most among equals; Shift and Ctrl keep none. Without kinds, every outermost item counts.
@@ -93,6 +98,7 @@ namespace VL.Fu.Behaviors
         private IChannel<Unit>? _onManipulationStart = null;
         private IChannel<Unit>? _onManipulationEnd = null;
         private IChannel<Unit>? _onManipulationCancel = null;
+        private IChannel<Unit>? _onSelectionClear = null;
         private readonly GestureBracket _bracket = new();
         private SelectionMode _mode = SelectionMode.Multi;
         private bool _marqueeEnabled = true;
@@ -221,6 +227,21 @@ namespace VL.Fu.Behaviors
             [Pin(Visibility = PinVisibility.Optional)] IChannel<Unit>? onManipulationCancel
         ) => _onManipulationCancel = onManipulationCancel;
 
+        /// <summary>
+        /// Fires once for every background click this provider accepts as a Clear, after the items it reached were deselected
+        /// and <see cref="SelectionBounds"/> was refreshed, even when nothing was selected.
+        /// </summary>
+        public IChannel<Unit>? OnSelectionClear => _onSelectionClear;
+
+        /// <summary>
+        /// Connects the channel that fires when a background click clears the selection. A host uses it to clear what the provider
+        /// can't reach, such as items that aren't displayed. A marquee, even one that deselects everything, doesn't fire it.
+        /// </summary>
+        [Fragment(Order = PinOrder.BehaviorEvent)]
+        public void SetOnSelectionClear(
+            [Pin(Visibility = PinVisibility.Optional)] IChannel<Unit>? onSelectionClear
+        ) => _onSelectionClear = onSelectionClear;
+
         public SelectionMode Mode => _mode;
 
         /// <summary>
@@ -325,8 +346,10 @@ namespace VL.Fu.Behaviors
                 case SelectionNotification selection:
                     if (ReferenceEquals(selection.Provider, this) && selection.Action is not (SelectionAction.CollectBounds or SelectionAction.CollectItems))
                     {
-                        Resolve(selection);
+                        var resolved = Resolve(selection);
                         RefreshBounds(notification);
+                        if (resolved && selection.Action == SelectionAction.Clear)
+                            _onSelectionClear?.EnsureValue(Unit.Default, force: true);
                     }
                     return false;
                 case PointerCaptureNotification capture when capture.Grants(this):
@@ -601,16 +624,17 @@ namespace VL.Fu.Behaviors
         /// Decides <paramref name="request"/> from what the items offer and writes their channels: every deselect, then every select,
         /// each in the order the items offered (task 10b).
         /// </summary>
-        private void Resolve(SelectionNotification request) =>
+        private bool Resolve(SelectionNotification request) =>
             Resolve(request, request.Action, request.ModifierKeys, request.Target, request.Area);
 
         /// <summary>
         /// Collects the items through <paramref name="via"/>, a notification this provider's node is receiving, and writes the change.
+        /// Returns false when it can't, while a query is being answered, and then nothing is written.
         /// </summary>
-        private void Resolve(INotification via, SelectionAction action, Keys modifiers, IInteractive? target, RectangleF area)
+        private bool Resolve(INotification via, SelectionAction action, Keys modifiers, IInteractive? target, RectangleF area)
         {
             if (InteractionPass.Current is not { IsQuery: false })
-                return;
+                return false;
 
             var items = CollectItems(via, modifiers);
             SelectionResolver.Link(items);
@@ -619,6 +643,7 @@ namespace VL.Fu.Behaviors
                 items[i].IsSelected?.EnsureValue(false);
             foreach (var i in writes.Select)
                 items[i].IsSelected?.EnsureValue(true);
+            return true;
         }
 
         /// <summary>

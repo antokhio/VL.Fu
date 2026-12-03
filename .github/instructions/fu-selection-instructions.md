@@ -99,12 +99,12 @@ click, so a click stops at the first item.
 ### The rectangle
 
 `MarqueeRect` runs from the press point to the current point, **in the `SelectionProvider` node's space**. Both points are
-mapped by the window-to-node matrix frozen at the press (`SelectionProvider.CurrentMarquee`, `SelectionProvider.cs:889`), so a
+mapped by the window-to-node matrix frozen at the press (`SelectionProvider.CurrentMarquee`, `SelectionProvider.cs:931`), so a
 canvas that pans during the drag doesn't skew it. It is cleared on release or cancel.
 
 ### Item geometry
 
-On each move the provider asks its items again (`UpdateMarquee`, `SelectionProvider.cs:825`). Every item that answers offers
+On each move the provider asks its items again (`UpdateMarquee`, `SelectionProvider.cs:850`). Every item that answers offers
 itself through `SelectionNotification.Offer` (`SelectionNotification.cs:279`), which takes its box from `TryGetItemArea`
 (`:216`). Without an `AreaTest` on the item node, that is `TryGetItemBounds` (`:176`):
 
@@ -156,12 +156,12 @@ not a test.
 
 `SelectionBounds` is the union of the selected items' areas or boxes, from the same `TryGetItemArea` as above, in the provider
 node's space. While a canvas has a new view that isn't drawn yet, it is collected in the content's space and the union is mapped
-by that view, so the bounds don't lag the content (`RefreshBounds`, `SelectionProvider.cs:650`). That keeps them tight for pan
+by that view, so the bounds don't lag the content (`RefreshBounds`, `SelectionProvider.cs:675`). That keeps them tight for pan
 and zoom, the views canvas gestures make; under a view the patch rotated they can be wider for that one frame
 ([pending-view-bounds-issue.md](../issues/pending-view-bounds-issue.md)).
 
 A press on the background inside these bounds (Stride's `RectangleF.Contains`, all edges inside; `IsInside`,
-`SelectionProvider.cs:591`):
+`SelectionProvider.cs:614`):
 
 - moves the group when a selected item follows a group move, which means an enabled `Movable` or `Transformable` is on its node,
   or a patched item included bounds with `IncludeBounds(rect, movable: true)`, the default;
@@ -196,7 +196,7 @@ fu-canvas-instructions §4.
 The press bubbles from the deepest node hit outwards (§1), and each `SelectableBehavior` on the path sees it
 (`SelectableBehavior.OnPressed`, `SelectableBehavior.cs:178`):
 
-1. Each item finds its provider by walking up from its node's parent (`SelectionProvider.TryFind`, `SelectionProvider.cs:415`).
+1. Each item finds its provider by walking up from its node's parent (`SelectionProvider.TryFind`, `SelectionProvider.cs:438`).
    A node that is both an item and a provider is an item of the provider **above** it.
 2. The first item of a provider on the path takes the press (`HasItemPress`). Outer items of the **same** provider ignore that
    press and its click, so only the innermost one selects.
@@ -218,6 +218,13 @@ first, children before their parent:
 - an item answers only when the provider is its nearest one (`SelectionNotification.Concerns`, `SelectionNotification.cs:167`),
   so a nested provider's items stay out of the outer marquee (`SelectionTests.OuterClear_DoesNotTouchTheItemsOfANestedProvider`);
 - a disabled `Selectable` doesn't answer, and its children still do (`MarqueeHierarchyTests.ADisabledParent_DoesntHideItsChild`).
+
+So a background click, which clears through the same query, leaves a hidden item's channel `true`. A host that also
+selects items elsewhere, such as in an outliner, clears them from `SelectionProvider.OnSelectionClear`, an optional event pin.
+It fires once for every background click the provider accepts as a Clear, after the reached items are deselected and
+`SelectionBounds` is refreshed, also when nothing changed. A marquee never fires it, not even one around nothing that
+deselects every item, and nor do item clicks or a disabled provider
+(`SelectionTests.BackgroundClick_OnAHiddenSelection_PulsesEveryTime_AndLeavesItsChannel`).
 
 ### Several offers from one node
 
@@ -241,8 +248,8 @@ A node can offer more than once, for example a `Selectable` and a patched behavi
 | Where a press can hit children | `SetOverflow` Hidden on the parent: children are hit only inside its padding box | `Layoutable.cs:92` |
 | The hit box itself | the `SetHitTest` style node, `Hit Test` = a shape from `Fu.Shapes` (`EmptyShape`, `RectShape`, `OutlineShape`) or a patched class implementing `IHitTest`. Empty means not set here, so the box holds. The test is compared by reference, so keep one instance while it doesn't change. Otherwise the node's layout size and position, and its Transformation pin or `SetTransform` style | `Styles\HitTestNodes.cs:27`, §1 Hit shapes |
 | Stop a press before it reaches outer nodes | a Layer region that returns true for the notification. It blocks this node's behaviors and all ancestors; it does not pass the press to siblings behind. | `Interactive.cs:355-419` |
-| Whether a press selects | `Selectable.Enabled`; `SelectionProvider.Enabled` | `SelectableBehavior.cs:106`, `SelectionProvider.cs:287` |
-| Whether a drag draws a marquee | `SelectionProvider`: `Mode` (Multi), `Marquee`, `Marquee Buttons` (optional pin) | `SelectionProvider.cs:230`, `:261` |
+| Whether a press selects | `Selectable.Enabled`; `SelectionProvider.Enabled` | `SelectableBehavior.cs:106`, `SelectionProvider.cs:308` |
+| Whether a drag draws a marquee | `SelectionProvider`: `Mode` (Multi), `Marquee`, `Marquee Buttons` (optional pin) | `SelectionProvider.cs:252`, `:283` |
 | Keep an item out of the marquee | `Selectable.Enabled` false, or display none | `SelectableBehavior.cs:106` |
 | Which items a marquee may mix | `Selectable.Kind` | `SelectableBehavior.cs:98` |
 | An item's box for the marquee and `SelectionBounds` | the `SetAreaTest` style node, `Area Test` = a shape from `Fu.Shapes` or a patched class implementing `IAreaTest`; or the optional `Area Test` pin on the node. Empty means not set here, so the box holds. Compared by reference like `SetHitTest`. One strategy per node, for both | `Styles\AreaTestNodes.cs:28`, §2 Area tests |
@@ -276,7 +283,7 @@ Keeping a non-hittable item out of the marquee needs no new API: disable its `Se
 - `VL.Fu\src\Core\Interaction\Recognizers\DragGestureRecognizer.cs:75` (threshold)
 - `VL.Fu\src\Styles\PointerEventsNodes.cs:22`
 - `VL.Fu\src\Behaviors\SelectableBehavior.cs:178` (press), `:207` (click), `:242` (queries, `:253` area), `:263` (`TakePress`), `:283` (`CanDrag`), `:304` (`FollowsGroup`)
-- `VL.Fu\src\Behaviors\SelectionProvider.cs:230-298` (pins), `:415` (`TryFind`), `:591` (`IsInside`), `:627` (`CollectItems`), `:650` (`RefreshBounds`), `:680` (`CollectBounds`), `:713` (invalid-bounds warning, per path), `:825` (`UpdateMarquee`)
+- `VL.Fu\src\Behaviors\SelectionProvider.cs:150-322` (pins), `:241` (`SetOnSelectionClear`), `:346-353` (a request, and the Clear pulse), `:380` (background click), `:438` (`TryFind`), `:614` (`IsInside`), `:652` (`CollectItems`), `:675` (`RefreshBounds`), `:705` (`CollectBounds`), `:738` (invalid-bounds warning, per path), `:850` (`UpdateMarquee`)
 - `VL.Fu\src\Behaviors\SelectionNotification.cs:167` (`Concerns`), `:176` and `:192` (`TryGetItemBounds`), `:216` (`TryGetItemArea`), `:266` (`IncludeBounds`), `:279` (`Offer`), `:315` (`Contains`)
 - `VL.Fu\src\Behaviors\SelectionResolver.cs:50` (`Link`), `:73` (`Resolve`), `:137` (`Covered`), `:150` (`Outermost`), `:188` (`Marqueed`), `:271` (`TargetKind`)
 - Tests: `SelectionGeometryTests`, `SelectionTests`, `MarqueeHierarchyTests`, `DeliveryTests`, `HitTestSelectionTests`, `AreaTestSelectionTests`

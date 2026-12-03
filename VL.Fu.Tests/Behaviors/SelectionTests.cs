@@ -1,9 +1,11 @@
+using System.Reactive;
 using Stride.Core.Mathematics;
 using VL.Core;
 using VL.Fu.Behaviors;
 using VL.Lib.Collections;
 using VL.Lib.IO;
 using VL.Skia;
+using YogaSharp;
 
 namespace VL.Fu.Tests.Behaviors
 {
@@ -585,6 +587,117 @@ namespace VL.Fu.Tests.Behaviors
 
             Assert.IsFalse(s.Back.Value);
             Assert.IsTrue(s.Front.Value);
+        }
+
+        /// <summary>
+        /// A recorder on <see cref="SelectionProvider.SetOnSelectionClear"/> that starts empty.
+        /// </summary>
+        private static Recorder<Unit> RecordClears(SelectionProvider provider)
+        {
+            var clears = new Recorder<Unit>(Unit.Default);
+            provider.SetOnSelectionClear(clears.Channel);
+            clears.Values.Clear();
+            return clears;
+        }
+
+        [TestMethod]
+        public void BackgroundClick_PulsesOnSelectionClear_AfterTheSelectionAndBoundsAreCleared()
+        {
+            using var s = new Selection();
+            using var clears = RecordClears(s.Provider);
+            s.Click(60, 60);
+            Assert.IsTrue(s.Front.Value);
+            Assert.IsTrue(s.Bounds.Value.HasValue);
+            var seen = new List<(bool Front, bool Bounds)>();
+            using var watch = clears.Channel.Subscribe(_ => seen.Add((s.Front.Value, s.Bounds.Value.HasValue)));
+            seen.Clear();
+
+            s.Scene.Down(90, 10);
+            Assert.AreEqual(0, clears.Values.Count, "The press doesn't fire.");
+
+            Assert.IsTrue(s.Scene.Up(90, 10));
+            Assert.AreEqual(1, clears.Values.Count);
+            CollectionAssert.AreEqual(new[] { (false, false) }, seen, "The pulse comes after the deselection and the bounds.");
+        }
+
+        [TestMethod]
+        public unsafe void BackgroundClick_OnAHiddenSelection_PulsesEveryTime_AndLeavesItsChannel()
+        {
+            using var s = new Selection();
+            using var clears = RecordClears(s.Provider);
+            s.Select(back: false, front: true);
+            s.Scene.Front.Native->SetDisplay(YGDisplay.None);
+            s.Front.Values.Clear();
+
+            s.Click(90, 10);
+            s.Click(90, 10);
+
+            Assert.AreEqual(2, clears.Values.Count);
+            Assert.IsTrue(s.Front.Value, "The provider doesn't reach a hidden item.");
+            Assert.AreEqual(0, s.Front.Values.Count);
+        }
+
+        [TestMethod]
+        public void BackgroundClick_WithNothingSelected_Pulses()
+        {
+            using var s = new Selection();
+            using var clears = RecordClears(s.Provider);
+
+            s.Click(90, 10);
+
+            Assert.AreEqual(1, clears.Values.Count);
+        }
+
+        [TestMethod]
+        public void OnSelectionClear_DoesNotPulse_OnAnItemClick_ABackgroundDrag_OrAMarquee()
+        {
+            using var s = new Selection();
+            using var clears = RecordClears(s.Provider);
+
+            s.Click(15, 15);
+            Assert.IsTrue(s.Back.Value);
+            Assert.AreEqual(0, clears.Values.Count, "An item click replaces.");
+
+            s.Select(back: true, front: true);
+            s.Drag(75, 5, 95, 25);
+            Assert.IsFalse(s.Back.Value);
+            Assert.IsFalse(s.Front.Value);
+            Assert.AreEqual(0, clears.Values.Count, "A marquee around nothing deselects, but it is no Clear.");
+
+            s.Select(back: true, front: false);
+            s.Scene.Down(5, 5);
+            s.Scene.Move(20, 20);
+            s.Scene.Move(55, 55);
+            s.Scene.Escape();
+            s.Scene.Up(55, 55);
+            Assert.AreEqual(0, clears.Values.Count, "A cancelled marquee doesn't fire.");
+        }
+
+        [TestMethod]
+        public void OnSelectionClear_DoesNotPulse_WhenTheProviderIsDisabled()
+        {
+            using var s = new Selection();
+            using var clears = RecordClears(s.Provider);
+            s.Provider.SetEnabled(false);
+
+            s.Click(90, 10);
+
+            Assert.AreEqual(0, clears.Values.Count);
+        }
+
+        [TestMethod]
+        public void OnSelectionClear_OfAnOuterProvider_DoesNotPulseANestedOne()
+        {
+            using var s = new Selection();
+            using var outer = RecordClears(s.Provider);
+            var nested = new SelectionProvider(null!);
+            using var inner = RecordClears(nested);
+            s.Scene.Attach(s.Scene.Front, s.FrontItem, nested);
+
+            s.Click(90, 10);
+
+            Assert.AreEqual(1, outer.Values.Count);
+            Assert.AreEqual(0, inner.Values.Count);
         }
     }
 }
