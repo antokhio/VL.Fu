@@ -28,5 +28,6 @@ The design and the phase plan are in [summary-interaction-v2.md](../summaries/su
 | N18a | Providable hit test: `IHitTest`, `SetHitTest`, `EmptyShape`, `RectShape`, `OutlineShape`; hollow frames and hit slop, selection unchanged | [task-interaction-18a-hit-test.md](task-interaction-18a-hit-test.md) | none | done |
 | N18b | Providable area test (optional): `IAreaTest.GetBounds`, `SetAreaTest`, one strategy per node for marquee and `SelectionBounds`, contain only | [task-interaction-18b-area-test.md](task-interaction-18b-area-test.md) | N17, N18a | done |
 | N19 | Selection Clear event: optional `OnSelectionClear` pulse even when no visible selection changed | [task-interaction-19-selection-clear-event.md](task-interaction-19-selection-clear-event.md) | N7 | done |
+| N20 | Item selection Replace event: optional `OnSelectionReplace` reports the channels an item click chose to keep | [task-interaction-20-selection-replace-event.md](task-interaction-20-selection-replace-event.md) | N19 | done |
 
 

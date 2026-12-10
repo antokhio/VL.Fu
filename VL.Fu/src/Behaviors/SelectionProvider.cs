@@ -9,6 +9,7 @@ using VL.Fu.Core.Constants;
 using VL.Fu.Core.Interaction;
 using VL.Fu.Core.Interaction.Recognizers;
 using VL.Fu.Core.Tree;
+using VL.Lib.Collections;
 using VL.Lib.IO;
 using VL.Lib.IO.Notifications;
 using VL.Lib.Reactive;
@@ -60,6 +61,11 @@ namespace VL.Fu.Behaviors
     /// such as in an outliner, clears them from that event. A marquee never fires it.
     /// </para>
     /// <para>
+    /// Likewise, every Replace the provider resolves, from a press or click on an item or from a <see cref="ContextMenuProvider"/>
+    /// selecting the item under it, writes the channels it kept to <see cref="OnSelectionReplace"/>, also when nothing changed.
+    /// The host keeps those and deselects the rest. Add, Toggle, Clear and the marquee don't write it.
+    /// </para>
+    /// <para>
     /// The selection holds one <see cref="SelectableBehavior.Kind"/>. A marquee keeps the outermost contained items of the selection's kind,
     /// where items of other kinds hide nothing. If none is contained, a plain marquee keeps the outermost contained items of the kind
     /// of the shallowest of them, front-most among equals; Shift and Ctrl keep none. Without kinds, every outermost item counts.
@@ -99,6 +105,7 @@ namespace VL.Fu.Behaviors
         private IChannel<Unit>? _onManipulationEnd = null;
         private IChannel<Unit>? _onManipulationCancel = null;
         private IChannel<Unit>? _onSelectionClear = null;
+        private IChannel<IReadOnlyList<IChannel<bool>>>? _onSelectionReplace = null;
         private readonly GestureBracket _bracket = new();
         private SelectionMode _mode = SelectionMode.Multi;
         private bool _marqueeEnabled = true;
@@ -242,6 +249,22 @@ namespace VL.Fu.Behaviors
             [Pin(Visibility = PinVisibility.Optional)] IChannel<Unit>? onSelectionClear
         ) => _onSelectionClear = onSelectionClear;
 
+        /// <summary>
+        /// Receives, for every Replace this provider resolves, the selection channels it kept: those of the item that was pressed,
+        /// clicked or right-clicked, in the order the item offered them. It is written after every other item was deselected and
+        /// <see cref="SelectionBounds"/> was refreshed, also when nothing changed, and not when the Replace kept no channel.
+        /// </summary>
+        public IChannel<IReadOnlyList<IChannel<bool>>>? OnSelectionReplace => _onSelectionReplace;
+
+        /// <summary>
+        /// Connects the channel that receives the channels a Replace kept. A host keeps those and deselects what the provider
+        /// can't reach, such as items that aren't displayed. Add, Toggle, Clear and the marquee don't write it.
+        /// </summary>
+        [Fragment(Order = PinOrder.BehaviorEvent)]
+        public void SetOnSelectionReplace(
+            [Pin(Visibility = PinVisibility.Optional)] IChannel<IReadOnlyList<IChannel<bool>>>? onSelectionReplace
+        ) => _onSelectionReplace = onSelectionReplace;
+
         public SelectionMode Mode => _mode;
 
         /// <summary>
@@ -348,8 +371,10 @@ namespace VL.Fu.Behaviors
                     {
                         var resolved = Resolve(selection);
                         RefreshBounds(notification);
-                        if (resolved && selection.Action == SelectionAction.Clear)
+                        if (resolved is not null && selection.Action == SelectionAction.Clear)
                             _onSelectionClear?.EnsureValue(Unit.Default, force: true);
+                        else if (resolved is not null && selection.Action == SelectionAction.Replace)
+                            PublishReplace(selection.Target, resolved);
                     }
                     return false;
                 case PointerCaptureNotification capture when capture.Grants(this):
@@ -571,8 +596,10 @@ namespace VL.Fu.Behaviors
         /// </summary>
         internal void ReplaceNow(INotification notification, IInteractive target, Keys modifiers)
         {
-            Resolve(notification, SelectionAction.Replace, modifiers, target, default);
+            var resolved = Resolve(notification, SelectionAction.Replace, modifiers, target, default);
             RefreshBounds(notification);
+            if (resolved is not null)
+                PublishReplace(target, resolved);
         }
 
         /// <summary>
@@ -624,17 +651,24 @@ namespace VL.Fu.Behaviors
         /// Decides <paramref name="request"/> from what the items offer and writes their channels: every deselect, then every select,
         /// each in the order the items offered (task 10b).
         /// </summary>
-        private bool Resolve(SelectionNotification request) =>
+        private IReadOnlyList<SelectionItem>? Resolve(SelectionNotification request) =>
             Resolve(request, request.Action, request.ModifierKeys, request.Target, request.Area);
 
         /// <summary>
-        /// Collects the items through <paramref name="via"/>, a notification this provider's node is receiving, and writes the change.
-        /// Returns false when it can't, while a query is being answered, and then nothing is written.
+        /// Collects the items through <paramref name="via"/>, a notification this provider's node is receiving, writes the change,
+        /// and returns the items it decided it from. Returns null when it can't, while a query is being answered, and then nothing
+        /// is written.
         /// </summary>
-        private bool Resolve(INotification via, SelectionAction action, Keys modifiers, IInteractive? target, RectangleF area)
+        private IReadOnlyList<SelectionItem>? Resolve(
+            INotification via,
+            SelectionAction action,
+            Keys modifiers,
+            IInteractive? target,
+            RectangleF area
+        )
         {
             if (InteractionPass.Current is not { IsQuery: false })
-                return false;
+                return null;
 
             var items = CollectItems(via, modifiers);
             SelectionResolver.Link(items);
@@ -643,7 +677,28 @@ namespace VL.Fu.Behaviors
                 items[i].IsSelected?.EnsureValue(false);
             foreach (var i in writes.Select)
                 items[i].IsSelected?.EnsureValue(true);
-            return true;
+            return items;
+        }
+
+        /// <summary>
+        /// Writes the channels a Replace about <paramref name="target"/> kept to <see cref="OnSelectionReplace"/>, in the order
+        /// the items offered them. Offers without a channel are left out; when none is left, nothing is written.
+        /// </summary>
+        private void PublishReplace(IInteractive? target, IReadOnlyList<SelectionItem> items)
+        {
+            if (_onSelectionReplace is not { } onSelectionReplace)
+                return;
+
+            var kept = SelectionResolver.Kept(target, items);
+            var channels = Spread.CreateBuilder<IChannel<bool>>(kept.Count);
+            foreach (var i in kept)
+            {
+                if (items[i].IsSelected is { } isSelected)
+                    channels.Add(isSelected);
+            }
+
+            if (channels.Count > 0)
+                onSelectionReplace.EnsureValue(channels.ToSpread(), force: true);
         }
 
         /// <summary>

@@ -4,6 +4,7 @@ using VL.Core;
 using VL.Fu.Behaviors;
 using VL.Lib.Collections;
 using VL.Lib.IO;
+using VL.Lib.Reactive;
 using VL.Skia;
 using YogaSharp;
 
@@ -698,6 +699,216 @@ namespace VL.Fu.Tests.Behaviors
 
             Assert.AreEqual(1, outer.Values.Count);
             Assert.AreEqual(0, inner.Values.Count);
+        }
+
+        // Task 20: OnSelectionReplace.
+
+        /// <summary>
+        /// A recorder on <see cref="SelectionProvider.SetOnSelectionReplace"/> that starts empty.
+        /// </summary>
+        internal static Recorder<IReadOnlyList<IChannel<bool>>> RecordReplaces(SelectionProvider provider)
+        {
+            var replaces = new Recorder<IReadOnlyList<IChannel<bool>>>(Array.Empty<IChannel<bool>>());
+            provider.SetOnSelectionReplace(replaces.Channel);
+            replaces.Values.Clear();
+            return replaces;
+        }
+
+        internal static void AssertPublished(Recorder<IReadOnlyList<IChannel<bool>>> replaces, params IChannel<bool>[][] expected)
+        {
+            Assert.AreEqual(expected.Length, replaces.Values.Count, "Publications");
+            for (var i = 0; i < expected.Length; i++)
+                CollectionAssert.AreEqual(expected[i], replaces.Values[i].ToArray(), $"Publication {i}");
+        }
+
+        [TestMethod]
+        public unsafe void ItemClick_PublishesTheVisibleTarget_NotAHiddenPeer()
+        {
+            using var s = new Selection();
+            using var replaces = RecordReplaces(s.Provider);
+            s.Select(back: true, front: true);
+            s.Scene.Front.Native->SetDisplay(YGDisplay.None);
+            s.Front.Values.Clear();
+            var seen = new List<(bool Back, Optional<RectangleF> Bounds)>();
+            using var watch = replaces.Channel.Subscribe(_ => seen.Add((s.Back.Value, s.Bounds.Value)));
+            seen.Clear();
+
+            s.Click(15, 15);
+
+            AssertPublished(replaces, new[] { s.Back.Channel });
+            Assert.IsTrue(s.Front.Value, "The provider doesn't reach a hidden item.");
+            Assert.AreEqual(0, s.Front.Values.Count);
+            CollectionAssert.AreEqual(
+                new[] { (true, new Optional<RectangleF>(new RectangleF(10, 10, 40, 40))) },
+                seen,
+                "It is published after the selection and the bounds."
+            );
+        }
+
+        [TestMethod]
+        public void PressOnAnUnselectedMovableItem_PublishesAtThePress_Once()
+        {
+            using var s = new Selection();
+            using var replaces = RecordReplaces(s.Provider);
+            s.Scene.Attach(s.Scene.Back, s.BackItem, new MovableBehavior(null!));
+            s.Click(60, 60);
+            replaces.Values.Clear();
+            Assert.AreEqual(new RectangleF(30, 30, 40, 40), s.Bounds.Value.Value);
+            var seen = new List<(bool Front, Optional<RectangleF> Bounds)>();
+            using var watch = replaces.Channel.Subscribe(_ => seen.Add((s.Front.Value, s.Bounds.Value)));
+            seen.Clear();
+
+            s.Scene.Down(15, 15);
+            AssertPublished(replaces, new[] { s.Back.Channel });
+            CollectionAssert.AreEqual(
+                new[] { (false, new Optional<RectangleF>(new RectangleF(10, 10, 40, 40))) },
+                seen,
+                "It is published after the deselection and the bounds."
+            );
+
+            s.Scene.Up(15, 15);
+            AssertPublished(replaces, new[] { s.Back.Channel });
+        }
+
+        [TestMethod]
+        public void PressOnAnUnselectedItemThatCantMove_PublishesOnRelease()
+        {
+            using var s = new Selection();
+            using var replaces = RecordReplaces(s.Provider);
+
+            s.Scene.Down(15, 15);
+            AssertPublished(replaces);
+
+            s.Scene.Up(15, 15);
+            AssertPublished(replaces, new[] { s.Back.Channel });
+        }
+
+        [TestMethod]
+        public void Escape_AfterAPressThatSelected_DoesNotRetractIt()
+        {
+            using var s = new Selection();
+            using var replaces = RecordReplaces(s.Provider);
+            s.Scene.Attach(s.Scene.Back, s.BackItem, new MovableBehavior(null!));
+            s.Select(back: false, front: true);
+
+            s.Scene.Down(15, 15);
+            s.Scene.Move(25, 25);
+            s.Scene.Move(40, 40);
+            s.Scene.Escape();
+            s.Scene.Up(40, 40);
+
+            AssertPublished(replaces, new[] { s.Back.Channel });
+            Assert.IsTrue(s.Back.Value);
+            Assert.IsFalse(s.Front.Value);
+        }
+
+        [TestMethod]
+        public void ClickOnTheSelectedTarget_PublishesTheSameKeepSet_WithoutAVisibleChange()
+        {
+            using var s = new Selection();
+            using var replaces = RecordReplaces(s.Provider);
+            s.Select(back: false, front: true);
+            s.Back.Values.Clear();
+            s.Front.Values.Clear();
+
+            s.Click(60, 60);
+            s.Click(60, 60);
+
+            AssertPublished(replaces, new[] { s.Front.Channel }, new[] { s.Front.Channel });
+            Assert.AreEqual(0, s.Back.Values.Count + s.Front.Values.Count);
+        }
+
+        [TestMethod]
+        public void ShiftAndCtrl_TheMarquee_AndClear_DoNotPublish()
+        {
+            using var s = new Selection();
+            using var replaces = RecordReplaces(s.Provider);
+
+            s.Click(15, 15, Keys.Shift);
+            Assert.IsTrue(s.Back.Value, "Shift adds.");
+            s.Click(60, 60, Keys.Control);
+            Assert.IsTrue(s.Front.Value, "Ctrl toggles on.");
+            s.Click(60, 60, Keys.Control);
+            Assert.IsFalse(s.Front.Value, "Ctrl toggles off.");
+            s.Click(15, 15, Keys.Shift);
+            Assert.IsTrue(s.Back.Value, "Shift on a selected item keeps it.");
+
+            s.Drag(5, 5, 75, 75);
+            Assert.IsTrue(s.Back.Value);
+            Assert.IsTrue(s.Front.Value, "The marquee replaced.");
+
+            s.Scene.Down(95, 95);
+            s.Scene.Move(80, 80);
+            s.Scene.Move(5, 5);
+            s.Scene.Escape();
+            s.Scene.Up(5, 5);
+
+            s.Click(90, 10);
+            Assert.IsFalse(s.Back.Value);
+
+            AssertPublished(replaces);
+        }
+
+        [TestMethod]
+        [DataRow(Keys.None)]
+        [DataRow(Keys.Shift)]
+        [DataRow(Keys.Control)]
+        public void SingleMode_AnyPress_Publishes(Keys modifiers)
+        {
+            using var s = new Selection();
+            using var replaces = RecordReplaces(s.Provider);
+            s.Provider.SetMode(SelectionMode.Single);
+            s.Select(back: false, front: true);
+
+            s.Scene.Down(15, 15, MouseButtons.Left, modifiers);
+
+            AssertPublished(replaces, new[] { s.Back.Channel });
+            Assert.IsFalse(s.Front.Value);
+        }
+
+        [TestMethod]
+        public void UnboundTarget_DoesNotPublish()
+        {
+            using var s = new Selection();
+            using var replaces = RecordReplaces(s.Provider);
+            s.BackItem.SetIsSelected(null);
+            s.Select(back: false, front: true);
+
+            s.Click(15, 15);
+
+            Assert.IsFalse(s.Front.Value, "The Replace still deselects the others.");
+            AssertPublished(replaces);
+        }
+
+        [TestMethod]
+        public void OnSelectionReplace_DoesNotPublish_WhenTheProviderIsDisabled()
+        {
+            using var s = new Selection();
+            using var replaces = RecordReplaces(s.Provider);
+            s.Provider.SetEnabled(false);
+
+            s.Click(15, 15);
+
+            AssertPublished(replaces);
+        }
+
+        [TestMethod]
+        public void NestedProviders_EachPublishesOnlyItsOwnItem()
+        {
+            using var s = new Selection();
+            using var outer = RecordReplaces(s.Provider);
+            var nested = new SelectionProvider(null!);
+            using var inner = RecordReplaces(nested);
+            using var child = new Recorder<bool>(false);
+            var childItem = new SelectableBehavior(null!);
+            childItem.SetIsSelected(child.Channel);
+            s.Scene.Attach(s.Scene.Front, s.FrontItem, nested);
+            s.Scene.Attach(s.Scene.Child, childItem);
+
+            s.Click(35, 35);
+
+            AssertPublished(inner, new[] { child.Channel });
+            AssertPublished(outer, new[] { s.Front.Channel });
         }
     }
 }

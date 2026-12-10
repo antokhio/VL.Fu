@@ -208,6 +208,48 @@ namespace VL.Fu.Tests.Behaviors
             Assert.IsFalse(second.Value);
         }
 
+        // Task 20: what a click on a node with several offers publishes.
+
+        [TestMethod]
+        public void Offer_DifferentChannelsOnOneNode_SameKind_AClickPublishesBoth_InOfferOrder()
+        {
+            using var s = new Scope();
+            using var replaces = SelectionTests.RecordReplaces(s.Provider);
+            var second = s.Log.Watch("Second", false);
+            s.Scene.Attach(s.Scene.Front, s.FrontItem, Offering(second));
+
+            s.Click(60, 60);
+
+            SelectionTests.AssertPublished(replaces, new[] { s.Front, second });
+        }
+
+        [TestMethod]
+        public void Offer_DifferentChannelsOnOneNode_MixedKinds_AClickPublishesOnlyTheFirstKind()
+        {
+            using var s = new Scope();
+            using var replaces = SelectionTests.RecordReplaces(s.Provider);
+            var second = s.Log.Watch("Second", false);
+            s.FrontItem.SetKind("a");
+            s.Scene.Attach(s.Scene.Front, s.FrontItem, Offering(second, "b"));
+
+            s.Click(60, 60);
+
+            SelectionTests.AssertPublished(replaces, new[] { s.Front });
+            Assert.IsFalse(second.Value);
+        }
+
+        [TestMethod]
+        public void Offer_SameChannelTwiceOnOneNode_AClickPublishesItOnce()
+        {
+            using var s = new Scope();
+            using var replaces = SelectionTests.RecordReplaces(s.Provider);
+            s.Scene.Attach(s.Scene.Front, s.FrontItem, Offering(s.Front));
+
+            s.Click(60, 60);
+
+            SelectionTests.AssertPublished(replaces, new[] { s.Front });
+        }
+
         /// <summary>
         /// A patched behavior that offers its node with <paramref name="isSelected"/> and <paramref name="kind"/>.
         /// </summary>

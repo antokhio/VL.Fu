@@ -281,5 +281,43 @@ namespace VL.Fu.Tests.Behaviors
             m.RightClick(60, 60);
             Assert.AreEqual(0, m.Requests.Values.Count);
         }
+
+        // Task 20: OnSelectionReplace.
+
+        [TestMethod]
+        [DataRow(Keys.None)]
+        [DataRow(Keys.Shift)]
+        [DataRow(Keys.Control)]
+        public void RightClick_OnUnselectedItem_PublishesTheReplace_AfterTheSelection_BeforeTheRequest(Keys modifiers)
+        {
+            using var m = new Menu();
+            using var replaces = SelectionTests.RecordReplaces(m.Selection);
+            m.Select(back: false, front: true);
+            var order = new List<string>();
+            using var onReplace = replaces.Channel.Subscribe(_ => order.Add($"Replace {m.Back.Value} {m.Front.Value}"));
+            using var onRequest = m.Requests.Channel.Subscribe(_ => order.Add("Request"));
+            order.Clear();
+
+            m.RightClick(15, 15, modifiers);
+
+            SelectionTests.AssertPublished(replaces, new[] { m.Back.Channel });
+            CollectionAssert.AreEqual(new[] { "Replace True False", "Request" }, order);
+        }
+
+        [TestMethod]
+        public void RightClick_OnASelectedItem_OrTheBackground_DoesNotPublish()
+        {
+            using var m = new Menu();
+            using var replaces = SelectionTests.RecordReplaces(m.Selection);
+            m.Select(back: true, front: true);
+
+            m.RightClick(15, 15);
+            m.RightClick(90, 10);
+
+            Assert.IsTrue(m.Back.Value);
+            Assert.IsTrue(m.Front.Value);
+            Assert.AreEqual(2, m.Requests.Values.Count);
+            SelectionTests.AssertPublished(replaces);
+        }
     }
 }

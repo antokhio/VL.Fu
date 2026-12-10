@@ -89,7 +89,7 @@ Pins: `SetIsSelected(IChannel<bool>)` (two-way: the channel is the truth, C6) an
 
 ### 6. `SelectionProvider`
 
-Pins: `SetMode(SelectionMode = Multi)`, `SetMarquee(bool enabled = true, MouseButtons buttons = Left)`, the output channels `SetSelectionBounds` and `SetMarqueeRect` (`IChannel<Optional<RectangleF>>`, in the provider's node space), and `SetEnabled`. N19 added the optional event `SetOnSelectionClear`, which fires on every background click the provider accepts as a Clear ([task-interaction-19](task-interaction-19-selection-clear-event.md)).
+Pins: `SetMode(SelectionMode = Multi)`, `SetMarquee(bool enabled = true, MouseButtons buttons = Left)`, the output channels `SetSelectionBounds` and `SetMarqueeRect` (`IChannel<Optional<RectangleF>>`, in the provider's node space), and `SetEnabled`. N19 added the optional event `SetOnSelectionClear`, which fires on every background click the provider accepts as a Clear ([task-interaction-19](task-interaction-19-selection-clear-event.md)). N20 added `SetOnSelectionReplace`, which receives the channels every resolved Replace kept ([task-interaction-20](task-interaction-20-selection-replace-event.md)).
 
 Background is everything in the provider's node that isn't an item press: the node itself, and children that aren't `Selectable` or didn't process the input.
 

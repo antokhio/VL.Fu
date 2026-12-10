@@ -89,7 +89,7 @@ namespace VL.Fu.Behaviors
                 bool? next = action switch
                 {
                     SelectionAction.Clear => false,
-                    SelectionAction.Replace => IsTarget(item, target) && Matches(item.Kind, replaceKind),
+                    SelectionAction.Replace => Keeps(item, target, replaceKind),
                     SelectionAction.Add when IsTarget(item, target) && allowed => true,
                     SelectionAction.Toggle when IsTarget(item, target) && allowed => !item.Selected,
                     _ => null,
@@ -278,6 +278,26 @@ namespace VL.Fu.Behaviors
 
             return null;
         }
+
+        /// <summary>
+        /// The items a Replace about <paramref name="target"/> leaves selected, in the order they offered: the target's items that
+        /// match <see cref="TargetKind"/>. <see cref="Resolve"/> selects exactly these and deselects every other item.
+        /// </summary>
+        public static IReadOnlyList<int> Kept(object? target, IReadOnlyList<SelectionItem> items)
+        {
+            var kind = TargetKind(target, items);
+            List<int>? kept = null;
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (Keeps(items[i], target, kind))
+                    (kept ??= new List<int>()).Add(i);
+            }
+
+            return kept ?? (IReadOnlyList<int>)Array.Empty<int>();
+        }
+
+        private static bool Keeps(SelectionItem item, object? target, object? replaceKind) =>
+            IsTarget(item, target) && Matches(item.Kind, replaceKind);
 
         private static bool IsTarget(SelectionItem item, object? target) => target is not null && ReferenceEquals(item.Node, target);
 

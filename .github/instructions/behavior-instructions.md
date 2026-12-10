@@ -76,6 +76,7 @@ Rules:
   * The setter compares the new channel with `ReferenceEquals`. A swap cancels a running gesture first, so the previous channel gets the idle facts and the new one stays untouched.
   * A value is written with `_x?.EnsureValue(value)`.
   * An event is an `IChannel<Unit>` fired with `_x?.EnsureValue(Unit.Default, force: true)`.
+  * An event with a payload, like `ContextMenuProvider.OnContextMenu` or `SelectionProvider.OnSelectionReplace`, is written with `_x?.EnsureValue(payload, force: true)`, so an equal payload fires again.
   * The main channels stay visible. Secondary events (`SetOnXStart`, `SetOnXEnd`, `SetOnXCancel`) are hidden until the user shows them: `[Fragment(Order = PinOrder.BehaviorEvent)] public void SetOnXStart([Pin(Visibility = PinVisibility.Optional)] IChannel<Unit>? onXStart)`. An event that is the behavior's main output, like `Clickable`'s `OnClick`, stays a visible `PinOrder.Behavior` pin.
 * A behavior whose value the patch feeds back, such as `Scrollable`'s offset or `CanvasProvider`'s view, reads the channel's current value as its start. Don't keep a second copy of it.
 * Settings take plain defaults, such as `Threshold = 4f` or `Buttons = MouseButtons.Left`:
