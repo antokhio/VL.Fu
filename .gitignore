@@ -398,6 +398,8 @@ FodyWeavers.xsd
 
 # JetBrains Rider
 *.sln.iml
-# vvvv build output
+# vvvv build output & local packages
 VL.Fu/lib/
+packages/
+artifacts/
 

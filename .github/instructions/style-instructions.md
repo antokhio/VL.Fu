@@ -30,7 +30,7 @@ Pick the base:
 * `YogaStyle`: for anything that ends up in the Yoga style; override `unsafe void Build(YGNode* node)`.
 * `Style<TNode>`: for values owned by Fu nodes, written through their staging API; override `void Build(TNode node)`.
   * Target `IFuNode`, the type every node of a Fu tree has, not a generic layer like `Layoutable<T>` or a concrete class.
-  * Staging methods on core layers are `internal` (e.g. `StageTransformation`); reach them by casting to the closed layer: `((Layoutable<IFuNode>)node).StageTransformation(Transform)`. The cast is safe, since a node only styles itself.
+  * Staging methods on core layers are `internal` (e.g. `StageTransformation`); reach them by casting to the closed layer: `((Transformable<IFuNode>)node).StageTransformation(Transform)`. The cast is safe, since a node only styles itself.
   * On a node that isn't a `TNode`, the pass logs "X only styles TNode nodes" and skips the instruction.
 
 ```csharp
@@ -111,6 +111,7 @@ Rules:
   * a node mirrors its record's checks, so invalid input never reaches the pass. The record's throw is the backstop for records built in code.
 * Facade conventions: no NaN on pins (use `Optional`); relative sizes are ratios where `1` is the whole parent (`YogaValues.Ratio`), not percent; vectors are Stride `Vector2`, whole-number pairs `Int2`; Yoga enums (`YGDisplay`, `YGEdge`, ...) go on pins as they are, since VL imports them.
 * A non-value pin has a plain default instead of `Optional`, e.g. `YGEdge edge = YGEdge.All`; an unknown value is reported and the whole setting ignored. `SetGap` still corrects an unknown gutter to `All` instead; see `.github\issues\style-overrides-issue.md`.
+* A reference-type pin is `T? x = null` instead of `Optional`, where `null` means "not set here". The node, the record's `Equals` and the commit compare it by reference, since a patched implementation can't promise value equality (`SetHitTest`, `HitTestStyle`).
 * Nodes without a value (e.g. `Auto`) have no setter and always return their record.
 * Axis nodes build the shared record with NaN for the other axis: `SetPositionX` builds `PositionStyle(inputs, x, float.NaN)`, so a later X doesn't touch an earlier Y.
 
@@ -133,7 +134,7 @@ Several nodes writing the same record share state through an abstract base:
 * Edge styles have `SetX` with a value and a `YGEdge` pin (default `All`), like `SetGap`, plus `"SetX (Uniform)"`, `"SetX (Horizontal)"`, `"SetX (Vertical)"` and `"SetX (LRTB)"`, sharing an abstract `[ProcessNode]` `XStyleNode : EdgesStyleNode`.
 * Several input types for one value are variants named after the type, e.g. `"SetAspectRatio (Vector2)"` and `"SetAspectRatio (Int2)"`.
 * Position offsets follow the width/height/size shape instead of the edge shape: `SetPositionX` (left), `SetPositionY` (top) and `SetPosition` (`Vector2`), all writing one `PositionStyle(Inputs, float X, float Y)` where NaN marks an axis as not set.
-* One node per file is singular, `XNode.cs` (`CombineNode.cs`); related nodes share one plural file, `XNodes.cs` (`WidthNodes.cs`, `GapNodes.cs`, `TransformNodes.cs`, `FlexNodes.cs`, `AlignNodes.cs`, `PositionNodes.cs`, `DisplayNodes.cs`). A shared base used by several files gets its own file (`EdgesStyleNode.cs`); a base used by one file stays in it (`PaddingStyleNode` in `PaddingNodes.cs`).
+* One node per file is singular, `XNode.cs` (`CombineNode.cs`); related nodes share one plural file, `XNodes.cs` (`WidthNodes.cs`, `GapNodes.cs`, `TransformNodes.cs`, `FlexNodes.cs`, `AlignNodes.cs`, `PositionNodes.cs`, `DisplayNodes.cs`, `HitTestNodes.cs`, `AreaTestNodes.cs`). A shared base used by several files gets its own file (`EdgesStyleNode.cs`); a base used by one file stays in it (`PaddingStyleNode` in `PaddingNodes.cs`).
 * Pin names in warnings are the facade names (`"PositionX"`, `"AspectRatio"`), so the user can find the pin.
 
 ### Left out on purpose

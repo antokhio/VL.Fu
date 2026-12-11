@@ -9,9 +9,9 @@
 
 ### 1.1 How `Renderable<TSelf>` and `RegionProvider` Work Today
 * **Transform & Coordinate Space ([Renderable.cs](../../VL.Fu/src/Core/Rendering/Renderable.cs), [Layoutable.cs](../../VL.Fu/src/Core/Layout/Layoutable.cs)):**
-  * `LocalTransformation` is `Translate(origin.X + Layout.X, origin.Y + Layout.Y) · Transformation`.
+  * `LocalTransformation` is `Translate(origin.X + LayoutInParent.X, origin.Y + LayoutInParent.Y) · Transformation`. `LayoutInParent` is internal; the public `Layout` is the node's own box, `(0, 0, width, height)`.
   * In `Render(CallerInfo caller)`:
-    1. A root node (`Parent is null`) captures the caller's viewport into its caller space (`inv(caller.Transformation).MapRect(caller.ViewportBounds)`), used on the next `Update() -> CalculateRootLayout()` (1-frame viewport follow, unless explicit `SetBounds` is set).
+    1. A root node (`Parent is null`) captures the caller's viewport into its caller space (`inv(caller.Transformation).MapRect(caller.ViewportBounds)`), used on the next `Update() -> CalculateRootLayout()` (1-frame viewport follow, unless explicit `SetBounds` is set). A tooltip caller (`caller.IsTooltip`) is skipped: vvvv's `LayerViewer` frames the tooltip around `Bounds`, so its viewport would feed the root's own bounds back, 5% larger each frame (see [summary-vl-skia-tooltip-hde.md](summary-vl-skia-tooltip-hde.md)).
     2. Early-exits if `!HasLayout || !IsDisplayed` (`_handle->GetDisplay() != YGDisplay.None`).
     3. Saves canvas state (`var save = canvas.Save()`), concatenates `LocalTransformation` onto `canvas`, and creates `inner = caller.WithTransformation(caller.Transformation.PreConcat(local))`.
     4. Renders own layer (`_layer?.Render(inner)`) in node-local coordinates `(0, 0, Layout.Width, Layout.Height)`.
@@ -42,7 +42,7 @@
   * **Why this matters for `Renderable<TSelf>`:**
     * `VL.Fu` already mirrors `Transform [Graphics.Skia.Transform]`'s exact facade (`Stride.Core.Mathematics.Matrix` converted via `ToSKMatrix()`), `PreConcat` composition order, and `Bounds` mapping (`LocalTransformation.MapRect(...)`).
     * Notice how `TransformUpstream.Render` does **not** use `canvas.Save()` / `canvas.Restore()`—it mutates the current save frame's matrix via `us.Canvas.SetMatrix(us.Transformation)` and restores `caller.Canvas.SetMatrix(caller.Transformation)` in `finally`. Because `Renderable<TSelf>.Render` keeps `canvas.TotalMatrix == inner.Transformation`, any `Transform [Graphics.Skia.Transform]` node placed inside `_layer` (or around a Fu root, or inside a composer) works seamlessly without losing the Fu node's matrix or clip!
-    * And when we implement `Interactable<TSelf>.Notify`, `TransformUpstream.Notify` gives us the exact blueprint: push `LocalTransformation` onto `caller`, invert `us.Transformation` (or cache the inverse), and wrap `notification.WithSender(...)` using our own `IWorldSpace2d, IProjectionSpace` sender (since `IntermediateTransformNotificationSender` is `internal` to `VL.Core.Skia`).
+    * And when we implement `Interactive<TSelf>.Notify`, `TransformUpstream.Notify` gives us the exact blueprint: push `LocalTransformation` onto `caller`, invert `us.Transformation` (or cache the inverse), and wrap `notification.WithSender(...)` using our own `IWorldSpace2d, IProjectionSpace` sender (since `IntermediateTransformNotificationSender` is `internal` to `VL.Core.Skia`).
 * **How `RegionProvider` Hosts the Patch Inlay ([RegionProvider.cs](../../VL.Fu/src/Core/Region/RegionProvider.cs)):**
   * `RegionProvider` implements `IRegion<IRegionProvider.IRegionInlay>` where `IRegionInlay.Update(IFuNode node, out ILayer layer)` runs during the mainloop `Update()` fragment—**before** `Render(CallerInfo)` is called by the `SkiaRenderer`.
 
@@ -289,7 +289,7 @@ The `FuNode` region **already** passes `IFuNode node` into the user's stateful r
     * `Render` iterates forward (`0 .. Count - 1`: lowest `ZIndex` first, highest `ZIndex` painted last/on top).
     * `Notify` iterates in reverse (`Count - 1 .. 0`: highest `ZIndex` receives pointer events first).
 * **Yoga Interaction:**
-  * Yoga layout order (`_handle->SetChildren(handles)`) MUST stay in **logical `Children` tree order**, NOT `ZIndex` order! Otherwise changing `ZIndex` would reorder flex items in a row/column. Keeping `ZIndex` purely in `Renderable` / `Interactable` leaves flex layout order untouched.
+  * Yoga layout order (`_handle->SetChildren(handles)`) MUST stay in **logical `Children` tree order**, NOT `ZIndex` order! Otherwise changing `ZIndex` would reorder flex items in a row/column. Keeping `ZIndex` purely in `Renderable` / `Interactive` leaves flex layout order untouched.
 
 ### 4.2 Option Z3: Overlay / Portal (Root-Level Deferred Pass)
 * **Why Z1 alone isn't enough for Dropdowns / Tooltips:**

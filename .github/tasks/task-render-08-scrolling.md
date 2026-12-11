@@ -1,5 +1,7 @@
 # Task 08: Scrolling through SetTransform
 
+> **Superseded** by the interaction `Scrollable` behavior (N9b). Kept for history; don't implement.
+
 Source: summary §1.1 (Transform), proposal §3. Depends on: 01 (clip), interaction for wheel and drag input.
 
 ## Goal

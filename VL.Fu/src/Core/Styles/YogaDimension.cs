@@ -18,6 +18,16 @@ namespace VL.Fu.Core.Styles
                 throw new ArgumentOutOfRangeException(name, value.Unit, $"Unsupported {name.ToLowerInvariant()} unit.");
         }
 
+        /// <summary>
+        /// Throws unless <paramref name="value"/> is a finite point or percent, the units of a length that is never auto,
+        /// such as the anchor. Like <see cref="EnsureSupported"/>, it lets a style check all values before writing any.
+        /// </summary>
+        public static void EnsureLength(YGValue value, string name)
+        {
+            if (value.Unit is not (YGUnit.Point or YGUnit.Percent) || !float.IsFinite(value.Value))
+                throw new ArgumentOutOfRangeException(name, value, $"{name} must be a finite point or ratio.");
+        }
+
         public static void SetWidth(YGNode* node, YGValue width)
         {
             EnsureSupported(width, "Width");

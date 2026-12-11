@@ -15,12 +15,12 @@ namespace VL.Fu.Tests.Core.Region
         {
             public int Updates { get; private set; }
 
-            public RectangleF LastBounds { get; private set; }
+            public RectangleF LastLayout { get; private set; }
 
-            public void Update(IFuNode node, RectangleF bounds, out ILayer layer)
+            public void Update(IFuNode node, out ILayer layer)
             {
                 Updates++;
-                LastBounds = bounds;
+                LastLayout = node.Layout;
                 layer = null!;
             }
         }
@@ -92,7 +92,7 @@ namespace VL.Fu.Tests.Core.Region
         }
 
         [TestMethod]
-        public void Update_InlayBounds_AreEmptyBeforeLayout()
+        public void Update_InlayLayout_IsEmptyBeforeLayout()
         {
             var inlay = new Inlay();
             using var node = new FuNode(null!);
@@ -101,11 +101,11 @@ namespace VL.Fu.Tests.Core.Region
 
             node.Update();
 
-            Assert.AreEqual(RectangleF.Empty, inlay.LastBounds);
+            Assert.AreEqual(RectangleF.Empty, inlay.LastLayout);
         }
 
         [TestMethod]
-        public void Update_InlayBounds_AreInNodeSpace()
+        public void Update_InlayLayout_IsInNodeSpace()
         {
             var inlay = new Inlay();
             using FuNode root = new(null!), first = new(null!), second = new(null!);
@@ -119,8 +119,8 @@ namespace VL.Fu.Tests.Core.Region
 
             second.Update();
 
-            Assert.AreEqual(new RectangleF(0, 50, 200, 50), second.Layout);
-            Assert.AreEqual(new RectangleF(0, 0, 200, 50), inlay.LastBounds);
+            Assert.AreEqual(new RectangleF(0, 50, 200, 50), second.Bounds);
+            Assert.AreEqual(new RectangleF(0, 0, 200, 50), inlay.LastLayout);
         }
     }
 }

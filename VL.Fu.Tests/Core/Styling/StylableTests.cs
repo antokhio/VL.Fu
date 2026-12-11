@@ -2,6 +2,7 @@ using VL.Fu.Core.Layout;
 using VL.Fu.Core.Region;
 using VL.Fu.Core.Styles;
 using VL.Fu.Core.Styling;
+using VL.Fu.Core.Transform;
 using Microsoft.Extensions.Logging;
 using Stride.Core.Mathematics;
 using VL.Lib.Collections;
@@ -41,9 +42,9 @@ namespace VL.Fu.Tests.Core.Styling
         }
 
         /// <summary>
-        /// A layoutable node that is not an <see cref="IFuNode"/>, for instructions of the wrong node type.
+        /// A transformable node that is not an <see cref="IFuNode"/>, for instructions of the wrong node type.
         /// </summary>
-        private sealed class Plain : Layoutable<Plain>
+        private sealed class Plain : Transformable<Plain>
         {
             public Plain()
                 : base(null!) { }
@@ -283,24 +284,31 @@ namespace VL.Fu.Tests.Core.Styling
         }
 
         [TestMethod]
-        public void SetStyle_TransformOrigin_CommitsOrigin()
+        public void SetStyle_TransformOrigin_CommitsOffsetPlusRatioOfSize()
         {
             using var node = new Node();
 
-            node.SetStyle(new TransformOriginStyle(S(), new Vector2(-1, 1)));
+            node.SetStyle(
+                Combine(new SizeStyle(S(), 100, 40), new TransformOriginStyle(S(), new Vector2(10, 5), new Vector2(0.5f, 1)))
+            );
+            node.CalculateLayout();
 
-            Assert.AreEqual(new Vector2(-1, 1), node.TransformOrigin);
+            Assert.AreEqual(new Vector2(60, 45), node.PivotInNode);
         }
 
         [TestMethod]
-        public void SetStyle_RemovedTransformOrigin_RestoresCenter()
+        public void SetStyle_RemovedTransformOrigin_RestoresTopLeft()
         {
             using var node = new Node();
-            node.SetStyle(new TransformOriginStyle(S(), new Vector2(-1, 1)));
+            node.SetStyle(
+                Combine(new SizeStyle(S(), 100, 40), new TransformOriginStyle(S(), new Vector2(10, 5), new Vector2(0.5f, 1)))
+            );
+            node.CalculateLayout();
 
-            node.SetStyle(new WidthStyle(S(), YGValue.Point(10)));
+            node.SetStyle(new SizeStyle(S(), 100, 40));
+            node.CalculateLayout();
 
-            Assert.AreEqual(Vector2.Zero, node.TransformOrigin);
+            Assert.AreEqual(Vector2.Zero, node.PivotInNode);
         }
 
         [TestMethod]
@@ -309,10 +317,112 @@ namespace VL.Fu.Tests.Core.Styling
             using var node = new Node();
 
             node.SetStyle(
-                new TransformOriginStyle(S(new TransformOriginStyle(S(), new Vector2(1, 1))), new Vector2(float.NaN, 0))
+                new TransformOriginStyle(
+                    S(new TransformOriginStyle(S(), new Vector2(3, 4), Vector2.Zero)),
+                    Vector2.Zero,
+                    new Vector2(float.NaN, 0)
+                )
             );
 
-            Assert.AreEqual(new Vector2(1, 1), node.TransformOrigin);
+            Assert.AreEqual(new Vector2(3, 4), node.PivotInNode);
+            Assert.AreEqual(1, node.Warnings.Count);
+        }
+
+        [TestMethod]
+        public void SetStyle_Anchor_MovesTheBoxByPointsAndRatioOfSize()
+        {
+            using var node = new Node();
+
+            node.SetStyle(Combine(new SizeStyle(S(), 100, 40), new AnchorStyle(S(), YGValue.Point(10), YogaValues.Ratio(0.5f))));
+            node.CalculateLayout();
+
+            Assert.AreEqual(new RectangleF(-10, -20, 100, 40), node.BoxInParent);
+            Assert.AreEqual(new RectangleF(0, 0, 100, 40), node.LayoutInParent);
+        }
+
+        [TestMethod]
+        public void SetStyle_AnchorXAndY_SetOneAxisEach()
+        {
+            using var node = new Node();
+
+            node.SetStyle(
+                Combine(
+                    new SizeStyle(S(), 100, 40),
+                    new AnchorXStyle(S(), YogaValues.Ratio(1)),
+                    new AnchorYStyle(S(), YGValue.Point(5))
+                )
+            );
+            node.CalculateLayout();
+
+            Assert.AreEqual(new RectangleF(-100, -5, 100, 40), node.BoxInParent);
+        }
+
+        [TestMethod]
+        public void SetStyle_LaterAnchorAxis_WinsOverAnchor()
+        {
+            using var node = new Node();
+
+            node.SetStyle(
+                Combine(
+                    new SizeStyle(S(), 100, 40),
+                    new AnchorStyle(S(), YGValue.Point(10), YGValue.Point(10)),
+                    new AnchorXStyle(S(), YogaValues.Ratio(0.5f))
+                )
+            );
+            node.CalculateLayout();
+
+            Assert.AreEqual(new RectangleF(-50, -10, 100, 40), node.BoxInParent);
+        }
+
+        [TestMethod]
+        public void SetStyle_RatioAnchor_FollowsASizeChange()
+        {
+            using var node = new Node();
+            node.SetStyle(Combine(new SizeStyle(S(), 100, 40), new AnchorStyle(S(), YogaValues.Ratio(1), YogaValues.Ratio(1))));
+            node.CalculateLayout();
+
+            node.SetStyle(Combine(new SizeStyle(S(), 50, 20), new AnchorStyle(S(), YogaValues.Ratio(1), YogaValues.Ratio(1))));
+            node.CalculateLayout();
+
+            Assert.AreEqual(new RectangleF(-50, -20, 50, 20), node.BoxInParent);
+        }
+
+        [TestMethod]
+        public void SetStyle_RemovedAnchor_RestoresTopLeft()
+        {
+            using var node = new Node();
+            node.SetStyle(Combine(new SizeStyle(S(), 100, 40), new AnchorStyle(S(), YGValue.Point(10), YGValue.Point(10))));
+            node.CalculateLayout();
+
+            node.SetStyle(new SizeStyle(S(), 100, 40));
+            node.CalculateLayout();
+
+            Assert.AreEqual(new RectangleF(0, 0, 100, 40), node.BoxInParent);
+        }
+
+        [TestMethod]
+        public void SetStyle_UnsupportedAnchor_IsSkippedAsAWholeWithWarning()
+        {
+            using var node = new Node();
+
+            node.SetStyle(
+                new AnchorStyle(S(new AnchorStyle(S(), YGValue.Point(3), YGValue.Point(4))), YGValue.Point(7), YGValue.Auto)
+            );
+            node.CalculateLayout();
+
+            Assert.AreEqual(new RectangleF(-3, -4, 0, 0), node.BoxInParent);
+            Assert.AreEqual(1, node.Warnings.Count);
+        }
+
+        [TestMethod]
+        public void SetStyle_NonFiniteAnchorAxis_IsSkippedWithWarning()
+        {
+            using var node = new Node();
+
+            node.SetStyle(new AnchorXStyle(S(new AnchorXStyle(S(), YGValue.Point(3))), YGValue.Point(float.PositiveInfinity)));
+            node.CalculateLayout();
+
+            Assert.AreEqual(new RectangleF(-3, 0, 0, 0), node.BoxInParent);
             Assert.AreEqual(1, node.Warnings.Count);
         }
 
