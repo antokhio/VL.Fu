@@ -1,5 +1,7 @@
 # Task 04: ChildrenLayer for Precompose and other layer wrappers
 
+Status: **on reconsideration** (predates shipped `Transformable` and `Interactive` layers; see [tasks-render-composition.md](./tasks-render-composition.md)).
+
 Source: summary §3.2 E2-B, §7 row 3; proposal §4 E2. Depends on: 01.
 
 ## Goal

@@ -1,5 +1,7 @@
 # Task 07: SetClipRect style
 
+Status: **on reconsideration** (predates shipped `Transformable` and `Interactive` layers; see [tasks-render-composition.md](./tasks-render-composition.md)).
+
 Source: summary §2.2 B. Depends on: 01 (antialias rule, ClipRect placement).
 
 ## Goal

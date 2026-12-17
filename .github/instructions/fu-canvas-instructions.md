@@ -163,3 +163,22 @@ So an item that sits far up-left after "drop the anchor, add `SetTransformOrigin
 | Selection | `Selectable` on Outer, whose 16 × 16 box is both the hit box and the selection bounds. A `SetHitTest` shape on Outer changes only what a click reaches; a `SetAreaTest` shape changes only what the marquee and the bounds measure. |
 
 Verify a change with row 3 of §5, a rotated pose, since an identity pose hides pivot mistakes.
+
+## 8. Draw and hit order
+
+Fu has no z-index ([proposal-zindex.md](../proposals/proposal-zindex.md#appendix-review-2026-12-10)). The order of `Children` decides both:
+
+- **Drawing:** a node draws its own `Layer` first, then clips when its overflow isn't visible, then draws its children first to last, so the last child is on top (`Renderable.cs:113-157`). The clip cuts the children, not the node's own layer.
+- **Clicks and hover:** children are asked last to first, and the first one hit wins. The node itself is tested only after all its children missed (`Interactive.cs:207-245`).
+- **Broadcasts and selection queries:** children last to first as well (`Interactive.cs:426-464`). "Front-most" in the selection rules means this order.
+
+So a patch orders by connecting or sorting its children:
+
+| Want | Do |
+|---|---|
+| A background behind every child | Draw it in the parent's `Layer`; it is never hit, and clicks fall through to the parent. Or make it the first child when it must be a node. |
+| A background behind `World` in the viewport | The viewport's `Layer`. `World` must stay the first child (§4). |
+| A HUD above the canvas | A later sibling of `World`, with `PointerEvents None` unless it takes clicks. |
+| The selected or dragged item on top | Sort the children spread by "is selected", last on top. Absolute items don't move; a running drag isn't cancelled, since claims follow the parent chain (`PointerClaims.cs:337`). In a flex layout a reorder moves the item, which is where z-index would be needed. |
+| A plain layer, such as a point cloud, between two child nodes | Wrap it in an absolute FuNode with `SetSize (0, 0)` and `PointerEvents None`, and draw it in that node's `Layer`. A 0×0 node still draws. |
+| Something above everything, outside its parent's clip | Not possible yet; that is the overlay ([task-render-06-overlay.md](../tasks/task-render-06-overlay.md)). |

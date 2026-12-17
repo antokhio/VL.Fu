@@ -1,5 +1,7 @@
 # Task 03: Effect styles: opacity, image filter, color filter, blend mode
 
+Status: **on reconsideration** (predates shipped `Transformable` and `Interactive` layers; see [tasks-render-composition.md](./tasks-render-composition.md)).
+
 Source: summary §3.2 E1-A, §7 row 2; proposal §4 E1. Depends on: 01 (render order), 02 (layer bounds).
 
 ## Goal

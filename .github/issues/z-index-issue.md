@@ -1,5 +1,7 @@
 # Sibling ZIndex for draw and hit order
 
+Status: **deferred**: children order already covers the current cases. See [proposal-zindex.md](../proposals/proposal-zindex.md#appendix-review-2026-12-10) and [fu-canvas-instructions.md](../instructions/fu-canvas-instructions.md) §8.
+
 ## Summary
 
 `Renderable<TSelf>.OrderedChildren` (`Renderable.cs:90`) still returns plain tree order (`=> Children`), with a remark pointing to [task-render-05-zindex.md](../tasks/task-render-05-zindex.md). Every node draws its own `Layer` first and then `OrderedChildren` forward (`Renderable.cs:127-129`), while point hit-testing (`Interactive.cs:223`) and tree broadcasts/queries (`Interactive.cs:446`) walk `OrderedChildren` backward.

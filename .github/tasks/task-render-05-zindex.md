@@ -1,5 +1,7 @@
 # Task 05: Sibling z-index
 
+Status: **deferred**: no current use; see [proposal-zindex.md](../proposals/proposal-zindex.md#appendix-review-2026-12-10) for the review, the decisions if it comes back, and when to revisit. This draft predates the shipped `Transformable` and `Interactive` layers.
+
 Source: summary §4.1, §7 row 4; proposal §5 Z1. Depends on: 04 (shares the child walk).
 
 ## Goal

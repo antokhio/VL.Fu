@@ -1,5 +1,7 @@
 # Task 02: Pin Skia 2.88 layer behaviour with tests
 
+Status: **on reconsideration** (predates shipped `Transformable` and `Interactive` layers; see [tasks-render-composition.md](./tasks-render-composition.md)).
+
 Source: summary §5.1, §5.2; proposal §8 experiments. Depends on: none. Unblocks: 03.
 
 ## Goal

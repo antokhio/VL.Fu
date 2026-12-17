@@ -1,6 +1,8 @@
 # Task 06: Overlay / portal (deferred)
 
-Source: summary §4.2; proposal §5 Z3. Depends on: 05, interaction (`Notify`).
+Status: **on reconsideration** (predates shipped `Transformable` and `Interactive` layers; see [tasks-render-composition.md](./tasks-render-composition.md) and [proposal-zindex.md](../proposals/proposal-zindex.md) §2.3).
+
+Source: summary §4.2; proposal §5 Z3. Depends on: interaction (`Notify`). It no longer depends on 05: overlays keep their own order, and sibling z is deferred.
 
 ## Goal
 

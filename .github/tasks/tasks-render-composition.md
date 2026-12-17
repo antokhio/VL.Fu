@@ -7,12 +7,12 @@ Cut from [summary-render-composition.md](../summaries/summary-render-composition
 | # | Task | Depends on | Status |
 |---|---|---|---|
 | 01 | [Clip children by Overflow](task-render-01-clipping.md) | none | done |
-| 02 | [Pin Skia 2.88 layer behaviour with tests](task-render-02-skia-spike.md) | none | proposed |
-| 03 | [Effect styles: opacity, image filter, color filter, blend mode](task-render-03-effect-styles.md) | 01, 02 | proposed |
-| 04 | [ChildrenLayer for Precompose and other layer wrappers](task-render-04-children-layer.md) | 01 | proposed |
-| 05 | [Sibling z-index](task-render-05-zindex.md) | 04 | proposed |
-| 06 | [Overlay / portal](task-render-06-overlay.md) | 05, interaction | deferred |
-| 07 | [SetClipRect style](task-render-07-clip-rect.md) | 01 | proposed |
+| 02 | [Pin Skia 2.88 layer behaviour with tests](task-render-02-skia-spike.md) | none | on reconsideration |
+| 03 | [Effect styles: opacity, image filter, color filter, blend mode](task-render-03-effect-styles.md) | 01, 02 | on reconsideration |
+| 04 | [ChildrenLayer for Precompose and other layer wrappers](task-render-04-children-layer.md) | 01 | on reconsideration |
+| 05 | [Sibling z-index](task-render-05-zindex.md) ([proposal-zindex.md](../proposals/proposal-zindex.md)) | none | deferred: children order covers current use |
+| 06 | [Overlay / portal](task-render-06-overlay.md) | interaction | on reconsideration |
+| 07 | [SetClipRect style](task-render-07-clip-rect.md) | 01 | on reconsideration |
 | 08 | [Scrolling through SetTransform](task-render-08-scrolling.md) | 01; input with interaction | superseded by interaction N9b `Scrollable` |
 
 01 and 02 can run in parallel. The render order every task fits into:
