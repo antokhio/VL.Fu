@@ -87,5 +87,90 @@ namespace VL.Fu.Tests.Shapes
 
             Assert.AreEqual(new OutlineShape(Thickness: 0), node.Output);
         }
+
+        private static readonly Vector2[] Segment = { new(0, 0), new(10, 0) };
+
+        [TestMethod]
+        public void PolylineNode_KeepsItsOutput_ForAnEqualSequenceInANewList()
+        {
+            var node = new PolylineHitTestNode(null!);
+            node.SetPolylineHitTest(Segment, false, 2);
+            var output = node.Output;
+
+            node.SetPolylineHitTest(Segment.ToList(), false, 2);
+
+            Assert.AreSame(output, node.Output);
+        }
+
+        [TestMethod]
+        public void PolylineNode_NewOutput_WhenAPointClosedOrToleranceChanges()
+        {
+            var node = new PolylineHitTestNode(null!);
+            node.SetPolylineHitTest(Segment, false, 2);
+            var first = node.Output;
+
+            node.SetPolylineHitTest(Segment, true, 2);
+            var closed = node.Output;
+            node.SetPolylineHitTest(Segment, true, 3);
+            var wider = node.Output;
+
+            Assert.AreNotSame(first, closed);
+            Assert.AreNotSame(closed, wider);
+            Assert.IsFalse(wider!.HitTest(default, new Vector2(5, 3.5f)));
+            Assert.IsTrue(wider.HitTest(default, new Vector2(5, 3)));
+        }
+
+        /// <summary>
+        /// The host edits one point of the list it passed and calls again: the node compares with its own copy,
+        /// so it gives a new output, and the output it gave before keeps the old points.
+        /// </summary>
+        [TestMethod]
+        public void PolylineNode_PointEditedInTheSameList_GivesANewOutput_ThePreviousOneKeepsItsPoints()
+        {
+            var node = new PolylineHitTestNode(null!);
+            var points = new List<Vector2> { new(0, 0), new(10, 0) };
+            node.SetPolylineHitTest(points, false, 1);
+            var before = node.Output!;
+
+            points[1] = new Vector2(0, 10);
+            node.SetPolylineHitTest(points, false, 1);
+            var after = node.Output!;
+
+            Assert.AreNotSame(before, after);
+            Assert.IsTrue(before.HitTest(default, new Vector2(8, 0)));
+            Assert.IsFalse(before.HitTest(default, new Vector2(0, 8)));
+            Assert.IsTrue(after.HitTest(default, new Vector2(0, 8)));
+            Assert.IsFalse(after.HitTest(default, new Vector2(8, 0)));
+
+            node.SetPolylineHitTest(points, false, 1);
+            Assert.AreSame(after, node.Output, "An unchanged call keeps the output.");
+        }
+
+        [TestMethod]
+        [DataRow(float.NaN, 0f, 1f, DisplayName = "Point NaN")]
+        [DataRow(0f, float.PositiveInfinity, 1f, DisplayName = "Point infinite")]
+        [DataRow(0f, 0f, -1f, DisplayName = "Tolerance negative")]
+        [DataRow(0f, 0f, float.NaN, DisplayName = "Tolerance NaN")]
+        public void PolylineNode_NonFinitePointOrNegativeTolerance_WarnsAndOutputsNull(float x, float y, float tolerance)
+        {
+            var node = new PolylineHitTestNode(null!);
+
+            node.SetPolylineHitTest(new[] { new Vector2(0, 0), new Vector2(x, y) }, false, tolerance);
+            Assert.IsNull(node.Output);
+
+            node.SetPolylineHitTest(Segment, false, 1);
+            Assert.IsNotNull(node.Output);
+        }
+
+        [TestMethod]
+        public void PolylineNode_NullPoints_IsEmpty_NotInvalid()
+        {
+            var node = new PolylineHitTestNode(null!);
+
+            node.SetPolylineHitTest(null, true, 5);
+
+            Assert.IsNotNull(node.Output);
+            Assert.IsFalse(node.Output.HitTest(default, Vector2.Zero));
+        }
     }
 }

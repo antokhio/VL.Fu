@@ -55,14 +55,15 @@ A press on the clipped part of a child misses it (`Press_OnClippedPartOfChild_Mi
 
 `IHitTest.HitTest(layout, localPoint)` gets `Layout` and the pointer in the node's own space, so a shape turns, scales and
 pans with the node; its sizes are in the node's units. Set it with the `SetHitTest` style; Fu ships three shapes under
-`Fu.Shapes`, which are `IShape`s, so the same shape can also feed `SetAreaTest` (§2 Area tests), and a patched class can
-implement `IHitTest` itself:
+`Fu.Shapes`, which are `IShape`s, so the same shape can also feed `SetAreaTest` (§2 Area tests), plus `PolylineHitTest`,
+which is a hit test only, and a patched class can implement `IHitTest` itself:
 
 | Shape | Hits | Pins |
 |---|---|---|
 | `EmptyShape` | nothing: the node is never hit itself, its children still are | none |
 | `RectShape` | `Area`, or the box without one, grown by `Inflate` on every side, half-open. A negative `Inflate` shrinks it. Without values it equals the box, so it undoes an earlier shape | `Area` (optional), `Inflate` = 0 |
 | `OutlineShape` | a band `Thickness` wide along the **inside** of `Area` or the box, like a Yoga border. The hole lets the pointer through. Thicker than half the box is solid; 0 hits nothing | `Area` (optional), `Thickness` = 1 |
+| `PolylineHitTest` | the segments of `Points`, within `Tolerance`, ignoring the box, so it works on a 0 × 0 node. `Closed` adds the last-to-first segment but never fills the interior; a single point hits around it; no points hit nothing. Not an `IShape`: the marquee and `SelectionBounds` keep the box | `Points`, `Closed` = false, `Tolerance` = 1 |
 
 To match a Skia stroke of width t centered on the box, give `OutlineShape` the box grown by t / 2 as `Area` and t as
 `Thickness`; built-in Center and Outside alignment is
@@ -86,6 +87,34 @@ Each node runs, in order: its children's part of the path, its layer, and then i
 
 `SelectableBehavior` returns false for the press, so it bubbles on to the provider and to outer items. It returns true for the
 click, so a click stops at the first item.
+
+### Editing inside an item
+
+A shape that is one selectable, movable item and still has editable parts, such as a polygon with its vertices, needs no
+selection API of its own ([task-interaction-21](../tasks/task-interaction-21-polygon-interaction.md),
+`PolygonEditingTests`):
+
+```text
+Outer: the shape's box                 Selectable + Movable, SetHitTest(EmptyShape), no SetAreaTest
+  Inner: 0 × 0, at −box.TopLeft        so its space is the canvas's
+    Edge: 0 × 0 at (0, 0)              HitTest pin = PolylineHitTest, Clickable with Modifiers = Ctrl
+    Handle × n: small, centered        Draggable + Clickable with Modifiers = Alt, later siblings than Edge
+```
+
+- Outer's `EmptyShape` makes the empty part of an unselected box let the press through; Edge and the handles are still hit.
+  A selected shape's box is inside `SelectionBounds`, so a drag there moves the selection (§3).
+- Without `SetAreaTest`, the marquee and `SelectionBounds` use Outer's box.
+- A plain press on Edge bubbles to Outer, which selects and drags as for any item. A Ctrl press matches Edge's filter, so the
+  `Clickable` takes it: Outer neither toggles nor moves, and the click writes `OnClickPosition` in Edge's space, which is the
+  canvas's. Disable the `Clickable` to make Ctrl a selection gesture again.
+- A handle is a later sibling, so it wins over Edge where they overlap, and it is hit past the box when no ancestor clips.
+  Its `Draggable` wins over Outer's `Movable` because it is deeper; its `Offset` stays in the press-time space while the host
+  re-fits the box.
+- Feed a contour that changes while it is edited through the node's `HitTest` pin, not the `SetHitTest` style: the pin is a
+  plain write every frame, while a new style value restyles the node. The `PolylineHitTest` node keeps its output while the
+  points are equal, also when the same list was edited in place.
+- `Tolerance` is in the node's units. For a constant DIP band, divide by the DIPs per unit and the zoom:
+  `toleranceDip / (100 × zoom)` at 1 unit = 100 DIP.
 
 ## 2. The marquee area test
 
@@ -260,7 +289,7 @@ A node can offer more than once, for example a `Selectable` and a patched behavi
 |---|---|---|
 | Which nodes a press can hit | `SetPointerEvents` style node, `Pointer Events` = None (Auto is the default). The node and its subtree let the press through. | `Styles\PointerEventsNodes.cs:22` |
 | Where a press can hit children | `SetOverflow` Hidden on the parent: children are hit only inside its padding box | `Layoutable.cs:92` |
-| The hit box itself | the `SetHitTest` style node, `Hit Test` = a shape from `Fu.Shapes` (`EmptyShape`, `RectShape`, `OutlineShape`) or a patched class implementing `IHitTest`. Empty means not set here, so the box holds. The test is compared by reference, so keep one instance while it doesn't change. Otherwise the node's layout size and position, and its Transformation pin or `SetTransform` style | `Styles\HitTestNodes.cs:27`, §1 Hit shapes |
+| The hit box itself | the `SetHitTest` style node, `Hit Test` = a shape from `Fu.Shapes` (`EmptyShape`, `RectShape`, `OutlineShape`, `PolylineHitTest`) or a patched class implementing `IHitTest`; for a test that changes every frame, the node's `HitTest` pin (§1 Editing inside an item). Empty means not set here, so the box holds. The test is compared by reference, so keep one instance while it doesn't change. Otherwise the node's layout size and position, and its Transformation pin or `SetTransform` style | `Styles\HitTestNodes.cs:27`, §1 Hit shapes |
 | Stop a press before it reaches outer nodes | a Layer region that returns true for the notification. It blocks this node's behaviors and all ancestors; it does not pass the press to siblings behind. | `Interactive.cs:355-419` |
 | Whether a press selects | `Selectable.Enabled`; `SelectionProvider.Enabled` | `SelectableBehavior.cs:106`, `SelectionProvider.cs:331` |
 | Whether a drag draws a marquee | `SelectionProvider`: `Mode` (Multi), `Marquee`, `Marquee Buttons` (optional pin) | `SelectionProvider.cs:275`, `:306` |
@@ -284,14 +313,17 @@ the `SetAreaTest` style (§2 Area tests, [task-interaction-18b](../tasks/task-in
   ([proposal-hit-and-area-testing.md](../proposals/proposal-hit-and-area-testing.md));
 - tight bounds while a rotated view is pending, and a fixed sibling outside the canvas content
   ([pending-view-bounds-issue.md](../issues/pending-view-bounds-issue.md));
-- polygon shapes and stroke alignment ([outline-alignment-issue.md](../issues/outline-alignment-issue.md)).
+- filled polygon shapes for hit and area tests, and stroke alignment
+  ([outline-alignment-issue.md](../issues/outline-alignment-issue.md)); a polyline hit test exists (§1 Hit shapes);
+- Escape before the release of a press without a claim, such as a click on a selected item or the background
+  ([escape-unclaimed-press-issue.md](../issues/escape-unclaimed-press-issue.md)).
 
 Keeping a non-hittable item out of the marquee needs no new API: disable its `Selectable` or hide it (§6).
 
 ## Sources
 
 - `VL.Fu\src\Core\Interaction\Interactive.cs:207-245` (hit path), `:239` (hit test or box), `:355-419` (forwarding), `:514` (point in box)
-- `VL.Fu\src\Core\Interaction\IHitTest.cs`, `IAreaTest.cs`, `HitShapes.cs` (shapes, `IShape`); `VL.Fu\src\Styles\HitTestNodes.cs:27` (`SetHitTest`), `AreaTestNodes.cs:28` (`SetAreaTest`); `VL.Fu\src\Shapes\HitShapeNodes.cs` (shape nodes)
+- `VL.Fu\src\Core\Interaction\IHitTest.cs`, `IAreaTest.cs`, `HitShapes.cs` (shapes, `IShape`), `PolylineHitTest.cs`; `VL.Fu\src\Styles\HitTestNodes.cs:27` (`SetHitTest`), `AreaTestNodes.cs:28` (`SetAreaTest`); `VL.Fu\src\Shapes\HitShapeNodes.cs` (shape nodes)
 - `VL.Fu\src\Core\Layout\Layoutable.cs:61` (`Layout`), `:92` (`ClipArea`)
 - `VL.Fu\src\Core\Interaction\NotificationDispatcher.cs:187` (subtree query)
 - `VL.Fu\src\Core\Interaction\Recognizers\DragGestureRecognizer.cs:75` (threshold)
@@ -300,4 +332,4 @@ Keeping a non-hittable item out of the marquee needs no new API: disable its `Se
 - `VL.Fu\src\Behaviors\SelectionProvider.cs:157-345` (pins), `:248` (`SetOnSelectionClear`), `:264` (`SetOnSelectionReplace`), `:369-378` (a request, the Clear pulse and the Replace keep set), `:405` (background click), `:463` (`TryFind`), `:597` (`ReplaceNow`), `:641` (`IsInside`), `:687` (`PublishReplace`), `:707` (`CollectItems`), `:730` (`RefreshBounds`), `:760` (`CollectBounds`), `:793` (invalid-bounds warning, per path), `:905` (`UpdateMarquee`); `ContextMenuProvider.cs:186` (`ReplaceNow` on right click)
 - `VL.Fu\src\Behaviors\SelectionNotification.cs:167` (`Concerns`), `:176` and `:192` (`TryGetItemBounds`), `:216` (`TryGetItemArea`), `:266` (`IncludeBounds`), `:279` (`Offer`), `:315` (`Contains`)
 - `VL.Fu\src\Behaviors\SelectionResolver.cs:50` (`Link`), `:73` (`Resolve`), `:137` (`Covered`), `:150` (`Outermost`), `:188` (`Marqueed`), `:271` (`TargetKind`), `:286` (`Kept`)
-- Tests: `SelectionGeometryTests`, `SelectionTests`, `MarqueeHierarchyTests`, `ContextMenuTests`, `DeliveryTests`, `HitTestSelectionTests`, `AreaTestSelectionTests`
+- Tests: `SelectionGeometryTests`, `SelectionTests`, `MarqueeHierarchyTests`, `ContextMenuTests`, `DeliveryTests`, `HitTestSelectionTests`, `AreaTestSelectionTests`, `PolygonEditingTests`

@@ -3,6 +3,7 @@ using VL.Core;
 using VL.Core.Import;
 using VL.Fu.Core.Base;
 using VL.Fu.Core.Interaction;
+using VL.Lib.Collections;
 using VL.Model;
 
 namespace VL.Fu.Shapes
@@ -93,6 +94,76 @@ namespace VL.Fu.Shapes
             _area = area;
             _thickness = thickness;
             _output = valid ? new OutlineShape(ShapeValues.ToNullable(area), thickness) : null;
+        }
+    }
+
+    /// <summary>
+    /// A hit test on the segments of a line strip: a point hits within Tolerance of a segment, in the node's units.
+    /// Closed connects the last point back to the first; the interior is never hit. Connect it to SetHitTest or the node's HitTest pin.
+    /// </summary>
+    /// <remarks>
+    /// The node's box is ignored, so put the strip on a 0 × 0 node at the origin of the points' space.
+    /// It is a hit test only, so a marquee and the selection bounds still measure the box of the node or its selectable ancestor.
+    /// For points that change during an edit, use the node's HitTest pin: a new output through SetHitTest restyles the node.
+    /// The points are copied, and the output keeps its reference while their values, Closed and Tolerance don't change,
+    /// also when the same list was edited in place. Null points hit nothing. A point that isn't finite or a negative Tolerance
+    /// is ignored with a warning and gives no output, so SetHitTest and the HitTest pin leave the test to earlier setters.
+    /// </remarks>
+    [ProcessNode(Name = "PolylineHitTest")]
+    public sealed class PolylineHitTestNode : NodeBase
+    {
+        private Spread<Vector2> _points = Spread<Vector2>.Empty;
+        private bool _closed;
+        private float _tolerance = 1;
+        private IHitTest? _output = new PolylineHitTest(Spread<Vector2>.Empty, false, 1);
+
+        public PolylineHitTestNode([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
+            : base(nodeContext) { }
+
+        public IHitTest? Output => _output;
+
+        public void SetPolylineHitTest(IReadOnlyList<Vector2>? points = null, bool closed = false, float tolerance = 1)
+        {
+            points ??= Spread<Vector2>.Empty;
+
+            // Checked on every call, so the warning stays on the node while the value is invalid.
+            var valid = ArePointsFinite(points) && ShapeValues.IsNonNegative(this, tolerance, "Tolerance");
+            if (SamePoints(_points, points) && _closed == closed && _tolerance.Equals(tolerance))
+                return;
+
+            _points = Spread.Create(points.ToArray());
+            _closed = closed;
+            _tolerance = tolerance;
+            _output = valid ? new PolylineHitTest(_points, closed, tolerance) : null;
+        }
+
+        private bool ArePointsFinite(IReadOnlyList<Vector2> points)
+        {
+            for (var i = 0; i < points.Count; i++)
+            {
+                var p = points[i];
+                if (!float.IsFinite(p.X) || !float.IsFinite(p.Y))
+                {
+                    this.LogWarning($"Points must be finite, got {p} at {i}. It is ignored.");
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool SamePoints(Spread<Vector2> snapshot, IReadOnlyList<Vector2> points)
+        {
+            if (snapshot.Count != points.Count)
+                return false;
+
+            for (var i = 0; i < points.Count; i++)
+            {
+                if (!snapshot[i].Equals(points[i]))
+                    return false;
+            }
+
+            return true;
         }
     }
 

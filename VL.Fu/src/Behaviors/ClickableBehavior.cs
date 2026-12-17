@@ -1,4 +1,5 @@
 using System.Reactive;
+using Stride.Core.Mathematics;
 using VL.Core;
 using VL.Core.Import;
 using VL.Fu.Core.Base;
@@ -16,12 +17,19 @@ namespace VL.Fu.Behaviors
     /// <summary>
     /// Makes the node it is attached to clickable: a press and a release of one pointer that stays within <see cref="Threshold"/>
     /// of where it was pressed. Attach it to a Fu node's behaviors and connect channels to <see cref="OnClick"/> and <see cref="IsPressed"/>.
+    /// Set <see cref="Modifiers"/> to click only with those keys held, and connect <see cref="OnClickPosition"/> to learn where.
     /// </summary>
     /// <remarks>
     /// <see cref="IsPressed"/> turns true with the press. It stays true while the pointer is held, also after it moved too far to click,
     /// and while another behavior of the same node, such as a drag, took the pointer over. It turns false at once when a gesture
-    /// of another node takes the pointer. A click is reported as processed, so an ancestor's click doesn't fire too.
-    /// A click never claims the pointer.
+    /// of another node takes the pointer, or when Escape is pressed. A click is reported as processed, so an ancestor's click
+    /// doesn't fire too. A click never claims the pointer.
+    /// <para>
+    /// Without <see cref="Modifiers"/> any keys may be held and the press passes on to the ancestors, which may select or drag.
+    /// With them, Ctrl, Shift and Alt held at the press must match exactly, and None means none of them. A matching press
+    /// belongs to the node: the ancestors don't get it, so they neither select nor drag, while other behaviors of the node still do.
+    /// A press that doesn't match is ignored, as if the behavior weren't there.
+    /// </para>
     /// </remarks>
     [ProcessNode(
         Name = "Clickable (Behavior)",
@@ -30,10 +38,14 @@ namespace VL.Fu.Behaviors
     )]
     public sealed class ClickableBehavior : NodeBase, IBehavior
     {
+        private const Keys ModifierKeys = Keys.Control | Keys.Shift | Keys.Alt;
+
         private readonly ClickGestureRecognizer _click = new();
 
         private IChannel<Unit>? _onClick = null;
+        private IChannel<Vector2>? _onClickPosition = null;
         private IChannel<bool>? _isPressed = null;
+        private Optional<Keys> _modifiers = default;
         private bool _enabled = true;
 
         private bool _pressed = false;
@@ -41,6 +53,7 @@ namespace VL.Fu.Behaviors
         private int _pointerId = 0;
         private MouseButtons _button = MouseButtons.None;
         private IInteractive? _node = null;
+        private Vector2? _pressPosition = null;
 
         [Fragment]
         public ClickableBehavior([Pin(Visibility = PinVisibility.Hidden)] NodeContext nodeContext)
@@ -62,6 +75,47 @@ namespace VL.Fu.Behaviors
 
             CancelPress();
             _onClick = onClick;
+        }
+
+        /// <summary>
+        /// Where the node was pressed for a click, in its own space as it was at the press. Written on the release,
+        /// just before <see cref="OnClick"/> fires, and every time, also for repeated clicks at one spot.
+        /// </summary>
+        /// <remarks>
+        /// A press on a node scaled to zero has no position, so its click fires <see cref="OnClick"/> alone.
+        /// </remarks>
+        public IChannel<Vector2>? OnClickPosition => _onClickPosition;
+
+        /// <summary>
+        /// Connects the channel that receives where a click was pressed. Changing it during a press cancels the press.
+        /// </summary>
+        [Fragment(Order = PinOrder.Behavior)]
+        public void SetOnClickPosition(IChannel<Vector2>? onClickPosition)
+        {
+            if (ReferenceEquals(onClickPosition, _onClickPosition))
+                return;
+
+            CancelPress();
+            _onClickPosition = onClickPosition;
+        }
+
+        /// <summary>
+        /// The keys that must be held at the press, out of Ctrl, Shift and Alt. Without a value any keys may be held.
+        /// </summary>
+        public Optional<Keys> Modifiers => _modifiers;
+
+        /// <summary>
+        /// Sets the keys that must be held at the press. With a value, a matching press belongs to this node and the ancestors
+        /// don't get it. Changing it during a press cancels the press.
+        /// </summary>
+        [Fragment(Order = PinOrder.Behavior)]
+        public void SetModifiers(Optional<Keys> modifiers = default)
+        {
+            if (modifiers.HasValue == _modifiers.HasValue && (!modifiers.HasValue || modifiers.Value == _modifiers.Value))
+                return;
+
+            CancelPress();
+            _modifiers = modifiers;
         }
 
         /// <summary>
@@ -156,6 +210,14 @@ namespace VL.Fu.Behaviors
                 return false;
             }
 
+            // Escape stays unprocessed, so the claims still end. A press held for a gesture of this node waits for that gesture's cancel.
+            if (notification is KeyDownNotification { KeyCode: Keys.Escape })
+            {
+                if (_pressed && !_holdUntilUp)
+                    CancelPress();
+                return false;
+            }
+
             if (!PointerInput.TryRead(notification, out var sample))
                 return false;
 
@@ -171,6 +233,9 @@ namespace VL.Fu.Behaviors
                 return false;
             }
 
+            if (!_pressed && sample.Kind == PointerSampleKind.Down && !Matches(sample.Modifiers))
+                return false;
+
             var click = _click.Process(in sample);
             switch (click.Phase)
             {
@@ -179,10 +244,14 @@ namespace VL.Fu.Behaviors
                     _pointerId = sample.PointerId;
                     _button = sample.Button;
                     _node = sample.Node;
+                    _pressPosition = sample.TryGetPositionInNode(out var position) ? position : null;
                     _isPressed?.EnsureValue(true);
-                    return false;
+                    return _modifiers.HasValue;
                 case ClickPhase.Clicked:
+                    var pressPosition = _pressPosition;
                     EndPress();
+                    if (pressPosition is { } p)
+                        _onClickPosition?.EnsureValue(p, force: true);
                     _onClick?.EnsureValue(Unit.Default, force: true);
                     return true;
                 case ClickPhase.Released:
@@ -212,6 +281,9 @@ namespace VL.Fu.Behaviors
             EndPress();
         }
 
+        private bool Matches(Keys modifiers) =>
+            !_modifiers.HasValue || (modifiers & ModifierKeys) == (_modifiers.Value & ModifierKeys);
+
         private void CancelPress()
         {
             _click.Cancel();
@@ -228,6 +300,7 @@ namespace VL.Fu.Behaviors
             _pointerId = 0;
             _button = MouseButtons.None;
             _node = null;
+            _pressPosition = null;
         }
     }
 }

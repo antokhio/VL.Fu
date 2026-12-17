@@ -179,5 +179,72 @@ namespace VL.Fu.Tests.Core.Interaction
             Assert.IsTrue(bounds.HasValue);
             Assert.IsFalse(float.IsFinite(bounds.Value.X) && float.IsFinite(bounds.Value.Width));
         }
+
+        /// <summary>
+        /// The strip (0, 0) → (10, 0) → (10, 10), whose closing segment runs from (10, 10) back to (0, 0).
+        /// </summary>
+        private static PolylineHitTest Corner(bool closed, float tolerance = 2) =>
+            new(new[] { new Vector2(0, 0), new Vector2(10, 0), new Vector2(10, 10) }, closed, tolerance);
+
+        [TestMethod]
+        [DataRow(5f, 2f, true, DisplayName = "On the boundary")]
+        [DataRow(5f, -2f, true, DisplayName = "On the other side")]
+        [DataRow(5f, 2.01f, false, DisplayName = "Just outside")]
+        [DataRow(-2f, 0f, true, DisplayName = "Past the first point, on the boundary")]
+        [DataRow(-1.5f, -1.5f, false, DisplayName = "Past the first point, diagonally outside")]
+        [DataRow(11.9f, 5f, true, DisplayName = "Second segment")]
+        public void Polyline_HitsWithinTolerance_InclusiveAtTheBoundary_MissesJustOutside(float x, float y, bool hit)
+        {
+            Assert.AreEqual(hit, Hits(Corner(closed: false), x, y));
+        }
+
+        [TestMethod]
+        public void Polyline_Open_DoesNotHitTheClosingSegment_Closed_Does()
+        {
+            Assert.IsFalse(Hits(Corner(closed: false), 5, 5));
+            Assert.IsTrue(Hits(Corner(closed: true), 5, 5));
+        }
+
+        [TestMethod]
+        public void Polyline_Closed_DoesNotHitTheInterior()
+        {
+            var square = new PolylineHitTest(
+                new[] { new Vector2(0, 0), new Vector2(40, 0), new Vector2(40, 40), new Vector2(0, 40) },
+                Closed: true,
+                Tolerance: 2
+            );
+
+            Assert.IsFalse(Hits(square, 20, 20));
+            Assert.IsTrue(Hits(square, 1, 20), "The closing segment.");
+        }
+
+        [TestMethod]
+        public void Polyline_RepeatedPoints_MeasureToThePoint()
+        {
+            var repeated = new PolylineHitTest(new[] { new Vector2(10, 10), new Vector2(10, 10) }, Closed: true, Tolerance: 2);
+
+            Assert.IsTrue(Hits(repeated, 12, 10), "Distance 2 to the point.");
+            Assert.IsFalse(Hits(repeated, 11.5f, 11.5f), "Distance 2.12.");
+        }
+
+        [TestMethod]
+        public void Polyline_SinglePoint_HitsAroundIt_EmptyHitsNothing()
+        {
+            var single = new PolylineHitTest(new[] { new Vector2(10, 10) }, Closed: true, Tolerance: 2);
+            var empty = new PolylineHitTest(Array.Empty<Vector2>(), Closed: true, Tolerance: 100);
+
+            Assert.IsTrue(Hits(single, 8, 10));
+            Assert.IsFalse(Hits(single, 7.9f, 10));
+            Assert.IsFalse(Hits(empty, 0, 0));
+        }
+
+        [TestMethod]
+        public void Polyline_IgnoresLayout_HitsOnAZeroSizeBox()
+        {
+            var shape = Corner(closed: false);
+
+            Assert.IsTrue(shape.HitTest(new RectangleF(0, 0, 0, 0), new Vector2(5, 1)));
+            Assert.IsFalse(shape.HitTest(new RectangleF(0, 0, 0, 0), new Vector2(5, 5)));
+        }
     }
 }

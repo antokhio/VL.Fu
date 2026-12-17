@@ -156,6 +156,12 @@ public bool Notify(INotification notification, CallerInfo caller)
   * a wheel notch that changed the value.
 
   Return false at the press, at the start that only asks for the pointer, and when nothing changed. A wheel at its limit then goes on to an outer scroll view. The result of a control notification is never read (v2 §11).
+* Return true at the press only to take it from the ancestors, and only behind a filter the user set. `Clickable` with `Modifiers` set does this for a press whose Ctrl, Shift and Alt match exactly:
+  * the ancestors, such as an item's `Selectable` and `Movable` and the provider, never see the press, so nothing selects, drags or draws a marquee;
+  * the other behaviors on the same node still see it, so a handle's `Draggable` can still drag;
+  * a press that doesn't match is invisible: no state and false on press and release, as if the behavior weren't there.
+
+  Without the filter, the press is never taken.
 * The wheel takes no claim. It bubbles up from the deepest node until a behavior returns true.
 * The dispatcher ignores the mouse while a touch is down and for a short time after it lifts (`TouchPromotionGuard`), because a host can make mouse input out of a touch. A behavior doesn't filter that input itself.
 
@@ -181,10 +187,12 @@ A gesture that needs the pointer to itself asks for it and publishes only once t
 
   A gesture that never published stays silent.
 * A behavior removed from `SetBehaviors` is cancelled through the dispatcher's sweep like any other, so it needs no extra code.
+* An Escape nobody processed cancels only claims. A behavior that holds a press without a claim, as `Clickable` does, cancels it itself on `KeyDownNotification { KeyCode: Keys.Escape }` and returns false, so the claims still end. The plumbing fix is [escape-unclaimed-press-issue.md](../issues/escape-unclaimed-press-issue.md).
 
 ## 4. Spaces
 
 * Freeze the matrices at the press. Offsets are measured with the press-time `WindowToParent` or `WindowToNode`, so they stay right while the patch moves the node by them.
+* A position is reported in the node's own space, the space of its `Layout` and hit test, from the press: `sample.TryGetPositionInNode`. `Clickable` writes it to `OnClickPosition` with `force: true` before `OnClick`, so repeated clicks at one spot each arrive, and writes nothing when the press couldn't be mapped.
 * Distances given by the user, such as thresholds, are in DIP. The recognizers apply `Scaling`.
 * A transform about a point other than the node's pivot is compensated with `IInteractionNode.TransformPivotInParent`.
 * A behavior writes values the patch can apply as they are. `Draggable` writes an offset in the parent's space, `Scrollable` an offset the patch negates into a translation, and `CanvasProvider` a view matrix.
@@ -215,7 +223,7 @@ Helpers in `BehaviorScene.cs`:
   * Layout: a 100 × 100 `Root`; `Back` at (10, 10) and `Front` at (30, 30), both 40 × 40; `Child` at `Front`'s top-left corner, 10 × 10. So (35, 35) hits `Child`, (60, 60) `Front` and (15, 15) `Back`.
   * Input runs through the real dispatcher, so claims are requested, resolved, granted and cancelled as in a patch.
   * Input helpers: `Down`, `Move`, `Up`, `Wheel` (with modifiers), `HorizontalWheel`, `TouchDown`, `TouchMove`, `TouchUp`, `Escape`.
-  * Scene helpers: `Attach`, `Resize`, `AddChild`, `AddChildren`, `Clip`, and `Frame()`, which lays out and runs the root's render start (sweep, then the frame pass). `Claims` exposes the claims.
+  * Scene helpers: `Attach`, `Resize`, `AddChild`, `AddChildren`, `ReplaceChild` (a new node at one index, the other children kept), `MoveTo`, `Clip`, and `Frame()`, which lays out and runs the root's render start (sweep, then the frame pass). `Claims` exposes the claims, and `ToWindow` maps a point in a node's space to the window through every transformation.
 * `Recorder<T>`: a real channel plus every value written into it. Equal `EnsureValue` writes show up once; fired events show up every time.
 * `Probe`: a behavior made of one function, for a competitor that only asks, processes or watches.
 * `ChannelLog`: channels (`Watch`, `Bang`) that all write into one ordered `Entries` list, for checking the order across channels, such as a bracket against its values. See `GestureBracketTests`.

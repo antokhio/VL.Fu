@@ -103,6 +103,22 @@ namespace VL.Fu.Tests.Behaviors
         }
 
         /// <summary>
+        /// Puts a new node at <paramref name="box"/>, in the space of <paramref name="parent"/>, in place of its child at
+        /// <paramref name="index"/>, keeps the other children, and lays the scene out again. The scene disposes it.
+        /// </summary>
+        public Node ReplaceChild(Node parent, int index, RectangleF box)
+        {
+            var node = new Node();
+            _extra.Add(node);
+            Place(node, box.X, box.Y, box.Width, box.Height);
+            var children = parent.Children.ToArray();
+            children[index] = node;
+            parent.SetChildren(Spread.Create(children));
+            Root.CalculateLayout();
+            return node;
+        }
+
+        /// <summary>
         /// Hides what overflows <paramref name="node"/> and gives it a border on every edge, then lays the scene out again.
         /// </summary>
         public void Clip(Node node, float border)

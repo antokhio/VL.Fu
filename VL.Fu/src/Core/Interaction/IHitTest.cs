@@ -5,7 +5,8 @@ namespace VL.Fu.Core.Interaction
 {
     /// <summary>
     /// Decides whether a point hits a node itself, replacing the node's box.
-    /// Set it with the SetHitTest style; Fu ships EmptyShape, RectShape and OutlineShape, and a patch can implement its own.
+    /// Set it with the SetHitTest style; Fu ships EmptyShape, RectShape, OutlineShape and <see cref="PolylineHitTest"/>,
+    /// and a patch can implement its own.
     /// </summary>
     /// <remarks>
     /// It is asked only after the node's children missed, and only while the node is hit-testable: laid out, displayed,
